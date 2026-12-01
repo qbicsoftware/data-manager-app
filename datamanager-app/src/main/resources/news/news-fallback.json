@@ -1,0 +1,44 @@
+{
+  "posts": [
+    {
+      "slug": "pinned-projects",
+      "date": "2026-02-14",
+      "release": "1.20",
+      "title": "Pin the projects you work on every day",
+      "summary": "Six projects, one row, no search. Pinning keeps your current projects at the top of the overview.",
+      "url": "https://qbicsoftware.github.io/rdm-news/pinned-projects",
+      "html": "<p>The project list has grown long enough that finding the same three projects every morning became work. You can now pin up to six projects; they appear in a row above the list, most recently pinned first.</p><p>Pin a project from the pin control on its card. Removing the pin takes the project out of the row. A seventh pin is refused and tells you the limit, instead of silently doing nothing.</p><h3>Where to find it</h3><p>Open <code>Projects</code> and look above the list controls.</p>",
+      "category": "Projects"
+    },
+    {
+      "slug": "associated-datasets",
+      "date": "2026-01-27",
+      "release": "1.19",
+      "title": "Datasets that stay in their repository",
+      "summary": "Link a dataset held in an institutional repository to your project, and it shows up where the project data lives.",
+      "url": "https://qbicsoftware.github.io/rdm-news/associated-datasets",
+      "html": "<p>Not every dataset belongs in the Data Manager. Large raw archives often stay in an institutional repository, and until now the link between them and the project existed only in email.</p><p>You can now associate such a dataset with a project: the Data Manager keeps the identifier, the access conditions and the synchronisation state, and points you to the repository for the files themselves.</p>",
+      "category": "Data and repositories"
+    },
+    {
+      "slug": "project-sharing",
+      "date": "2026-01-12",
+      "release": "1.19",
+      "title": "Share a project without sharing your account",
+      "summary": "Project roles decide who reads, writes and downloads. Invite collaborators from the project itself.",
+      "url": "https://qbicsoftware.github.io/rdm-news/project-sharing",
+      "html": "<p>Collaborators can now be added to a project with a role: read, write or download access, or full project management. Roles are visible in one roster, and changing a role takes effect immediately.</p><p>Removing yourself from a project you manage is possible as well — you no longer need an administrator for that.</p>",
+      "category": "Collaboration"
+    },
+    {
+      "slug": "sample-batch-upload",
+      "date": "2025-12-08",
+      "release": "1.18",
+      "title": "Register a sample batch from one spreadsheet",
+      "summary": "Upload the XLSX you already keep, map its columns once, and register the whole batch.",
+      "url": "https://qbicsoftware.github.io/rdm-news/sample-batch-upload",
+      "html": "<p>Sample registration accepts an XLSX file directly: you map the spreadsheet's columns to the expected sample metadata, see the parsed rows before anything is written, and register the batch in one step.</p>",
+      "category": "Sample registration"
+    }
+  ]
+}

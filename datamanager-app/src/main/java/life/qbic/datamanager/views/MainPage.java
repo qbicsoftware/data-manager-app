@@ -8,25 +8,25 @@ import jakarta.annotation.security.PermitAll;
 import life.qbic.datamanager.views.AppRoutes.ProjectRoutes;
 
 /**
- * <b>Main Page</b>
+ * <b>Post-login entry point</b>
  * <p>
- * Dummy main landing page after login, if no path has been provided.
+ * Represents the "root" route for a signed-in user: it has no semantic information and forwards to
+ * the default entry page, the project overview.
  * <p>
- * Represents the "root" route, the top entry point of our page that has no semantic information and
- * will redirect to a default entry page that we want to show the logged in user.
+ * The empty route itself is owned by
+ * {@link life.qbic.datamanager.views.landing.LandingPage} (spike): a visitor who is not signed in
+ * sees the product landing page there, and is redirected here only after logging in. The landing
+ * page forwards to the project overview directly, so this class is reached from the login flow and
+ * from links that address it explicitly.
  *
  * @since 1.0.0
  */
-@Route(value = "", layout = UserMainLayout.class)
+@Route(value = "home", layout = UserMainLayout.class)
 @PermitAll
 public class MainPage extends Div implements BeforeEnterObserver {
 
   @Override
   public void beforeEnter(BeforeEnterEvent event) {
-    if (event.getLocation().getPath().isBlank()) { // Just to be sure there are no params
-      // Forward to the default entry page we want to show after login and not specifying any
-      // specific navigation target
-      event.forwardTo(ProjectRoutes.PROJECTS);
-    }
+    event.forwardTo(ProjectRoutes.PROJECTS);
   }
 }
