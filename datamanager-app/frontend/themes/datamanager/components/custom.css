@@ -13,6 +13,7 @@
 @import "footer.css";
 @import "groups.css";
 @import "image.css";
+@import "landing.css";
 @import "info.css";
 @import "icon.css";
 @import "main.css";
@@ -25,7 +26,11 @@
 @import "span.css";
 @import "spreadsheet.css";
 @import "toggle-button.css";
-@import "vaadin-custom.css";
+/* vaadin-custom.css is imported by styles.css, once, at the end of the cascade. It used to be
+   imported here as well, and Vaadin reported the duplicate as "Cyclic CSS @import statements
+   detected and skipped". It is a duplicate rather than a true cycle, but the effect on the
+   cascade is the same kind of mistake: whether a rule wins depends on which of the two imports
+   the bundler kept, which is not something a stylesheet should leave to chance. */
 @import "virtuallist.css";
 @import "toast.css";
 @import "pagination.css";
