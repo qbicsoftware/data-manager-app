@@ -1,7 +1,6 @@
 package life.qbic.datamanager.views.login
 
 import life.qbic.datamanager.views.account.TwoFactorSettingsCopy
-import life.qbic.datamanager.views.account.MfaEnrolmentPrompt
 import spock.lang.Specification
 import spock.lang.Unroll
 
@@ -104,9 +103,42 @@ class LastRecoveryCodeWarningSpec extends Specification {
 
   // ---------------------------------------------------------------- the transport
 
-  def "the challenge hands the count over in the session, because the redirect discards page text"() {
-    expect: "the attribute the challenge writes is the one the prompt reads"
-    MfaEnrolmentPrompt.RECOVERY_CODES_LEFT_ATTRIBUTE != null
-    MfaEnrolmentPrompt.RECOVERY_CODES_LEFT_ATTRIBUTE.contains("recovery-codes-left")
+  /**
+   * <b>This case used to assert nothing.</b> It checked that a constant was non-null and contained the
+   * substring {@code "recovery-codes-left"} — a comparison of a value with itself. It passed for a full
+   * round while the feature did not work, because the challenge wrote the count into the servlet
+   * {@code HttpSession} and the prompt read the Vaadin session. Green, and meaningless.
+   *
+   * <p>The transport is now pinned where it can actually fail: {@code RecoveryCodeCountNoticeSpec}
+   * asserts that one object owns the store and that its API takes no session, so no caller can pick the
+   * wrong one. What remains here is the property this file is about — that a handover exists at all,
+   * because the redirect discards anything written into the challenge page's components.</p>
+   */
+  def "the count is handed over for the next page, because the redirect discards page text"() {
+    given: 'the two halves of the handover, with comments removed so the explanation cannot match'
+    def write = codeOf('src/main/java/life/qbic/datamanager/views/login/SecondFactorView.java')
+    def read = codeOf('src/main/java/life/qbic/datamanager/views/account/MfaEnrolmentPrompt.java')
+
+    expect: 'the challenge records a count instead of writing into its own (doomed) components'
+    write.contains('RecoveryCodeCountNotice.remember(')
+
+    and: 'the prompt consumes that same notice'
+    read.contains('RecoveryCodeCountNotice.consume()')
+  }
+
+  def "neither side names a session key of its own for this count"() {
+    given: 'a shared public key was what let the two sides disagree about the store (MFA-41b)'
+    def write = codeOf('src/main/java/life/qbic/datamanager/views/login/SecondFactorView.java')
+    def read = codeOf('src/main/java/life/qbic/datamanager/views/account/MfaEnrolmentPrompt.java')
+
+    expect:
+    !write.contains('recovery-codes-left')
+    !read.contains('recovery-codes-left')
+  }
+
+  private static String codeOf(String path) {
+    return new File(path).getText('UTF-8')
+        .replaceAll(/(?s)\/\*.*?\*\//, ' ')
+        .replaceAll(/(?m)^\s*\/\/.*$/, ' ')
   }
 }

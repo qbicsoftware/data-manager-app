@@ -3,6 +3,7 @@ package life.qbic.datamanager.views.account;
 import static java.util.Objects.requireNonNull;
 
 import com.vaadin.flow.component.AttachEvent;
+import com.vaadin.flow.component.DetachEvent;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
@@ -10,8 +11,11 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.router.AfterNavigationEvent;
+import com.vaadin.flow.router.AfterNavigationListener;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.VaadinSession;
+import com.vaadin.flow.shared.Registration;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import com.vaadin.flow.spring.annotation.UIScope;
 import java.io.Serial;
@@ -51,36 +55,40 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * this sitting". Under {@code REQUIRED} there is no dismissal at all: an offer may be declined, a
  * deadline may not be hidden.</p>
  *
- * <p><b>One query per navigation, and only when it can matter.</b> The factor count is read on
- * attach, after the mode check, so a deployment with two-factor switched off pays nothing. The
- * alternative — caching the answer in the session — would have to be invalidated by the settings
- * page on every enrolment and removal, and a stale cache here means a prompt that lies.</p>
+ * <p><b>One query per navigation, and only when it can matter.</b> The factor count is read after the
+ * mode check, so a deployment with two-factor switched off pays nothing. The alternative — caching the
+ * answer in the session — would have to be invalidated by the settings page on every enrolment and
+ * removal, and a stale cache here means a prompt that lies.</p>
+ *
+ * <p><b>Why it also listens to navigation.</b> Attach fires once per UI, and this banner lives in the
+ * application shell, which is the same UI instance for every page. So "read the factor count on
+ * attach" meant "read it once per browser session": a user who added a factor kept seeing the banner
+ * asking them to add one until they reloaded the page, which replaced the UI. The tester reported
+ * exactly that. Both facts the decision rests on — the posture and the account's active factors — can
+ * change while the session is running, so the decision is now re-made on every completed navigation as
+ * well. It is the same private method in both cases, so the two entry points cannot drift.</p>
  *
  * @since 1.0.0
  */
 @SpringComponent
 @UIScope
-public class MfaEnrolmentPrompt extends Div implements Serializable {
+public class MfaEnrolmentPrompt extends Div
+    implements Serializable, AfterNavigationListener {
 
   @Serial
   private static final long serialVersionUID = 1L;
 
-  /** Session key: the user said "not now" in this sitting. */
+  /**
+   * Session key: the user said "not now" in this sitting.
+   *
+   * <p>The recovery-code count used to be a second public key here. It now lives inside
+   * {@link RecoveryCodeCountNotice}, which owns both halves of that handover (MFA-41b) — a public key
+   * invited one side to write it into a different session store than the other side read.</p>
+   */
   static final String DISMISSED_ATTRIBUTE = MfaEnrolmentPrompt.class.getName() + ".dismissed";
 
-  /**
-   * Session key: how many recovery codes were left when the last one was spent (MFA-41b).
-   *
-   * <p>Set at the login challenge, read here. It cannot be a message on the challenge page itself:
-   * redeeming a code establishes the session and redirects, so anything written into that page's
-   * components is discarded one instruction later. The prompt is mounted in the application shell, so
-   * it survives the redirect and is the first thing the user sees after signing in.</p>
-   *
-   * <p>Stored as the count (typically {@code 0}) rather than a flag so the sentence can be specific,
-   * and removed on read so it is shown once rather than on every navigation.</p>
-   */
-  public static final String RECOVERY_CODES_LEFT_ATTRIBUTE =
-      MfaEnrolmentPrompt.class.getName() + ".recovery-codes-left";
+  /** The route the two-factor settings area is rooted at; the enrolment page lives below it. */
+  private static final String TWO_FACTOR_AREA = "settings/two-factor";
 
   // Deliberately gone: this used to hold its own date-only formatter, which is how the banner came to
   // say "on 28 November 2026" while the settings page could say something slightly different. The
@@ -90,6 +98,14 @@ public class MfaEnrolmentPrompt extends Div implements Serializable {
   private final transient SecondFactorService secondFactorService;
   private final transient MfaGraceRepository graceRepository;
   private final transient AuthenticationToUserIdTranslationService userIdTranslator;
+
+  /**
+   * The navigation subscription, held so it can be released on detach.
+   *
+   * <p>Transient: it belongs to the live UI, and a serialised component must not carry a handle into
+   * one. Null means "not attached", which is also the state a deserialised instance starts in.</p>
+   */
+  private transient Registration navigationRegistration;
 
   private final Span title = new Span();
   private final Span body = new Span();
@@ -132,19 +148,52 @@ public class MfaEnrolmentPrompt extends Div implements Serializable {
   @Override
   protected void onAttach(AttachEvent attachEvent) {
     super.onAttach(attachEvent);
+    // Held as a Registration so the exact subscription is the one released later. Registered on the
+    // UI because that is where navigation is announced; released on detach because a listener still
+    // running against a destroyed UI is a write to a component nobody can see.
+    navigationRegistration = attachEvent.getUI().addAfterNavigationListener(this);
+    refresh();
+  }
+
+  @Override
+  protected void onDetach(DetachEvent detachEvent) {
+    if (navigationRegistration != null) {
+      navigationRegistration.remove();
+      navigationRegistration = null;
+    }
+    super.onDetach(detachEvent);
+  }
+
+  /**
+   * Re-decides the prompt after every completed navigation.
+   *
+   * <p>The shell persists across routes, so this — not attach — is the event that observes a change
+   * made on another page, such as the user enrolling a factor in the settings area. Without it the
+   * banner keeps asserting a fact that stopped being true.</p>
+   */
+  @Override
+  public void afterNavigation(AfterNavigationEvent event) {
     refresh();
   }
 
   /**
    * Decides whether this account sees the prompt, and with which words.
    *
-   * <p>Called on every attach, i.e. on every navigation. It returns early for the two cheap cases
-   * (mode {@code OFF}, already dismissed) before touching the database.</p>
+   * <p>Called on attach and after every navigation — the two moments at which the answer can have
+   * changed. It returns early for the two cheap cases (mode {@code OFF}, already dismissed) before
+   * touching the database.</p>
    */
   private void refresh() {
     MfaPolicyMode mode = mfaPolicy.mode();
-    boolean dismissed = Boolean.TRUE.equals(
-        VaadinSession.getCurrent().getAttribute(DISMISSED_ATTRIBUTE));
+    VaadinSession session = VaadinSession.getCurrent();
+    if (session == null) {
+      // No session means no UI to report to. Reachable now that this runs on every completed
+      // navigation rather than once per attach: rendering the prompt is never worth an exception in
+      // the shell that wraps every page.
+      setVisible(false);
+      return;
+    }
+    boolean dismissed = Boolean.TRUE.equals(session.getAttribute(DISMISSED_ATTRIBUTE));
 
     // The recovery-code warning outranks everything: it is a consequence of an action the user just
     // took, and — unlike the enrolment offer — it concerns an account that already has a factor.
@@ -183,20 +232,22 @@ public class MfaEnrolmentPrompt extends Div implements Serializable {
    *
    * <p>Two shapes: the last code was just spent (the state that turns a lost phone into a helpdesk
    * ticket), or some remain and the count is the user's only way to judge how much time they have.
-   * The attribute is consumed either way — a notice about an event must not become a permanent banner.</p>
+   * The notice is consumed either way — a report about an event must not become a permanent banner.</p>
+   *
+   * <p>The count arrives through {@link RecoveryCodeCountNotice}, which owns the session store. This
+   * method used to read a raw attribute from the Vaadin session while the challenge wrote the same
+   * attribute into the servlet session: two unrelated maps, so the banner never appeared (MFA-41b).
+   * Neither side carries a session-key constant any more, because there is no second call site to
+   * disagree with.</p>
    *
    * @return {@code true} if a notice was rendered
    */
   private boolean showRecoveryCodesLeft() {
-    VaadinSession session = VaadinSession.getCurrent();
-    if (session == null) {
+    var recorded = RecoveryCodeCountNotice.consume();
+    if (recorded.isEmpty()) {
       return false;
     }
-    Object value = session.getAttribute(RECOVERY_CODES_LEFT_ATTRIBUTE);
-    if (!(value instanceof Integer left)) {
-      return false;
-    }
-    session.setAttribute(RECOVERY_CODES_LEFT_ATTRIBUTE, null);
+    int left = recorded.getAsInt();
 
     if (onTwoFactorPage()) {
       // The settings page states the count itself, one line above the action that fixes it.
@@ -248,11 +299,34 @@ public class MfaEnrolmentPrompt extends Div implements Serializable {
     // check is the fallback for the moment during navigation when the chain is not populated yet —
     // the route value is read from the annotation, so it cannot drift from the page it names.
     if (ui.getInternals().getActiveRouterTargetsChain().stream()
-        .anyMatch(TwoFactorAuthenticationMain.class::isInstance)) {
+        .anyMatch(target -> TwoFactorAuthenticationMain.class.isInstance(target)
+            || TwoFactorEnrolmentMain.class.isInstance(target))) {
       return true;
     }
     var location = ui.getInternals().getActiveViewLocation();
-    String route = TwoFactorAuthenticationMain.class.getAnnotation(Route.class).value();
-    return location != null && route.equals(location.getPath());
+    return location != null && isSetupRoute(location.getPath());
+  }
+
+  /**
+   * Whether a route is part of the two-factor setup area.
+   *
+   * <p>Both the settings page and the enrolment page count. The enrolment page is the one the shell
+   * actually renders while a factor is being added, so leaving it out meant the banner could sit above
+   * the form asking the user to do the thing the form was doing — which only became reachable once the
+   * banner started re-deciding on navigation instead of staying frozen from attach.</p>
+   *
+   * <p>Prefix matching rather than an equality check on one route, because the area owns more than one
+   * page and a new one may be added without anyone remembering this method. It is not a security
+   * boundary: it decides whether to draw an offer.</p>
+   *
+   * @param route the active route path, without a leading slash; may be empty
+   * @return {@code true} if the prompt does not belong on this page
+   */
+  static boolean isSetupRoute(String route) {
+    if (route == null || route.isEmpty()) {
+      return false;
+    }
+    String trimmed = route.startsWith("/") ? route.substring(1) : route;
+    return trimmed.equals(TWO_FACTOR_AREA) || trimmed.startsWith(TWO_FACTOR_AREA + "/");
   }
 }

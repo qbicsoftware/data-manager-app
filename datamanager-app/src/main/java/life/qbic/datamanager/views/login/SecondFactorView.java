@@ -41,7 +41,7 @@ import life.qbic.datamanager.security.mfa.MfaPendingLogin;
 import life.qbic.datamanager.security.mfa.MfaSessionCompletion;
 import life.qbic.identity.application.mfa.MfaReenrolmentService;
 import life.qbic.datamanager.security.mfa.MfaSessionState;
-import life.qbic.datamanager.views.account.MfaEnrolmentPrompt;
+import life.qbic.datamanager.views.account.RecoveryCodeCountNotice;
 import life.qbic.datamanager.views.landing.LandingPageLayout;
 import life.qbic.identity.application.mfa.RecoveryCodeService;
 import life.qbic.identity.application.throttle.AuthAttemptThrottle;
@@ -83,6 +83,16 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
 
   @Serial
   private static final long serialVersionUID = 1L;
+
+  /**
+   * Query key of the refused-login redirect (MFA-64B).
+   *
+   * <p>Shared with both producers — {@code MfaLoginSuccessHandler} and
+   * {@code MfaChallengeEnforcementFilter} — instead of each spelling the literal. The message depends
+   * on this one string agreeing across three files, and a typo would silently disable it: the redirect
+   * would still look right in a log while the page showed nothing.</p>
+   */
+  public static final String GRACE_EXPIRED_PARAMETER = "graceExpired";
 
   private final transient SecondFactorVerificationService verificationService;
   private final transient RecoveryCodeService recoveryCodeService;
@@ -251,6 +261,25 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
   @Override
   public void beforeEnter(BeforeEnterEvent event) {
     var session = currentSession();
+
+    // The expired-window state is settled FIRST, before the pending-login guard below.
+    //
+    // Order matters here and used to be wrong (MFA-64B). The GraceExpired branches in
+    // MfaLoginSuccessHandler and MfaChallengeEnforcementFilter store no pending login — deliberately,
+    // because refusing the password established nothing — while this page withdrew its explanation
+    // behind "a pending login must exist". So the guard was always taken, the user was bounced to a
+    // bare login form, and showGraceExpired() was unreachable code. The account owner saw a password
+    // refused with no reason at all.
+    //
+    // The password WAS correct to get here, and the redirect is produced by our own server, so naming
+    // the cause is not an enumeration oracle: it is the user being told to seek identity verification
+    // before they work that out by themselves.
+    if (isGraceExpiredRequest(event)) {
+      pending = MfaPendingLogin.usableFrom(session, Instant.now()).orElse(null);
+      showGraceExpired();
+      return;
+    }
+
     var candidate = MfaPendingLogin.usableFrom(session, Instant.now());
     if (candidate.isEmpty()) {
       // No (or an expired) pending login: this route is not an entry point.
@@ -259,12 +288,17 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
       return;
     }
     pending = candidate.get();
-    if (event.getLocation().getQueryParameters().getParameters().containsKey("graceExpired")) {
-      showGraceExpired();
-      return;
-    }
     // A refresh must not hand back a clean form to an account that is still blocked.
     showThrottledNoticeIfBlocked();
+  }
+
+  /**
+   * @param event the navigation being entered
+   * @return whether this is the redirect a refused login produced
+   */
+  private static boolean isGraceExpiredRequest(BeforeEnterEvent event) {
+    return event.getLocation().getQueryParameters().getParameters()
+        .containsKey(GRACE_EXPIRED_PARAMETER);
   }
 
   private void verifyCode() {
@@ -524,16 +558,15 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
    * certainly paying attention to it.</p>
    */
   private void warnAboutRemainingRecoveryCodes() {
-    // In the session, not in `error.setText(...)`: the very next statement establishes the session
-    // and redirects, so anything written into this page's components is discarded one instruction
-    // later. MfaEnrolmentPrompt is mounted in the application shell, reads this on attach and shows
-    // it at the top of the page the user lands on.
-    HttpSession session = currentSession();
-    if (session == null) {
-      return;
-    }
-    session.setAttribute(MfaEnrolmentPrompt.RECOVERY_CODES_LEFT_ATTRIBUTE,
-        (int) recoveryCodeService.remaining(pending.userId()));
+    // Handed over through RecoveryCodeCountNotice, which owns the store. This used to write to the
+    // servlet HttpSession while MfaEnrolmentPrompt read the Vaadin session — two unrelated maps, so the
+    // banner never saw the count and MFA-41b failed twice. The notice takes no session argument, so
+    // there is no store left to choose wrongly.
+    //
+    // The handover has to be a session value at all because the very next statement establishes the
+    // session and redirects: anything written into this page's components is discarded one instruction
+    // later.
+    RecoveryCodeCountNotice.remember((int) recoveryCodeService.remaining(pending.userId()));
   }
 
   /**
@@ -605,14 +638,18 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
     return (contextPath == null ? "" : contextPath) + "/login";
   }
 
+  /**
+   * The servlet session, or {@code null}.
+   *
+   * <p>Used only by {@code beforeEnter}, which clears a pending login through the stateless
+   * {@code MfaPendingLogin} helpers that take a session explicitly. It is deliberately <b>not</b> used
+   * for user-visible notices any more: the prompt reads the Vaadin session, and the count now travels
+   * through {@link RecoveryCodeCountNotice}, which owns that choice (MFA-41b).</p>
+   */
   private static jakarta.servlet.http.HttpSession currentSession() {
     VaadinRequest request = VaadinService.getCurrentRequest();
     return request instanceof VaadinServletRequest servletRequest
         ? servletRequest.getSession(false)
         : null;
-  }
-
-  private static HttpServletRequest currentHttpRequest() {
-    return (HttpServletRequest) VaadinService.getCurrentRequest();
   }
 }
