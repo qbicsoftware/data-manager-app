@@ -29,7 +29,7 @@ class SecondFactorVerificationServiceSpec extends Specification {
     FakeCounter counter = new FakeCounter()
     AuthAttemptThrottle throttle = throttleWith(20)
     SecondFactorVerificationService service =
-            new SecondFactorVerificationService(repository, protector, throttle)
+            new SecondFactorVerificationService(repository, protector, throttle, new life.qbic.identity.application.mfa.MfaAuditTrail(new life.qbic.identity.application.mfa.RecordingAuditRepository()))
 
     // ---------------------------------------------------------------- the happy path
 
@@ -165,7 +165,7 @@ class SecondFactorVerificationServiceSpec extends Specification {
 
     def "the configured number of attempts is charged, and the one after is refused without verifying"() {
         given: "an allowance of two"
-        def limited = new SecondFactorVerificationService(repository, protector, throttleWith(2))
+        def limited = new SecondFactorVerificationService(repository, protector, throttleWith(2), new life.qbic.identity.application.mfa.MfaAuditTrail(new life.qbic.identity.application.mfa.RecordingAuditRepository()))
         def seed = protector.seedOf(enrol("u-1", "iPhone"))
 
         when: "three wrong codes are submitted, then the correct one"
@@ -187,7 +187,7 @@ class SecondFactorVerificationServiceSpec extends Specification {
 
     def "a verified code clears the account's allowance"() {
         given: "an allowance of two, one of which was spent on a typo"
-        def limited = new SecondFactorVerificationService(repository, protector, throttleWith(2))
+        def limited = new SecondFactorVerificationService(repository, protector, throttleWith(2), new life.qbic.identity.application.mfa.MfaAuditTrail(new life.qbic.identity.application.mfa.RecordingAuditRepository()))
         def seed = protector.seedOf(enrol("u-1", "iPhone"))
         limited.verify("u-1", "000000", NOW)
 
@@ -204,7 +204,7 @@ class SecondFactorVerificationServiceSpec extends Specification {
 
     def "a throttled refusal is never mistaken for a pass, even with a valid code"() {
         given:
-        def limited = new SecondFactorVerificationService(repository, protector, throttleWith(1))
+        def limited = new SecondFactorVerificationService(repository, protector, throttleWith(1), new life.qbic.identity.application.mfa.MfaAuditTrail(new life.qbic.identity.application.mfa.RecordingAuditRepository()))
         def seed = protector.seedOf(enrol("u-1", "iPhone"))
         limited.verify("u-1", "000000", NOW)
 

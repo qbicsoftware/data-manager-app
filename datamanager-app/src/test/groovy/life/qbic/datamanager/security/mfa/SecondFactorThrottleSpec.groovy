@@ -71,7 +71,7 @@ class SecondFactorThrottleSpec extends Specification {
         MAX_ATTEMPTS, BLOCK, BLOCK)
     // The service owns the throttle now, so the page cannot forget to consult it — the defect.
     verificationService = new SecondFactorVerificationService(factors, new PlaintextProtector(),
-        throttle)
+        throttle, new life.qbic.identity.application.mfa.MfaAuditTrail(Mock(life.qbic.identity.domain.repository.MfaAuditRepository)))
   }
 
   // ---------------------------------------------------------------- the reported defect

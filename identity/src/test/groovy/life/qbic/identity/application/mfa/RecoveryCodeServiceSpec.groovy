@@ -34,7 +34,7 @@ class RecoveryCodeServiceSpec extends Specification {
         service = new RecoveryCodeService(repository, encoder, new AuthAttemptThrottle(
                 new PermissiveCounter(), 10, Duration.ofMinutes(15), Duration.ofMinutes(15),
                 5, Duration.ofMinutes(15), Duration.ofMinutes(15),
-                1000, Duration.ofMinutes(15), Duration.ofMinutes(15)))
+                1000, Duration.ofMinutes(15), Duration.ofMinutes(15)), new life.qbic.identity.application.mfa.MfaAuditTrail(new life.qbic.identity.application.mfa.RecordingAuditRepository()))
     }
 
     // ---------------------------------------------------------------- generation

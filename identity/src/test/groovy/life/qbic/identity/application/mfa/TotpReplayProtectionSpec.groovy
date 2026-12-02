@@ -36,7 +36,7 @@ class TotpReplayProtectionSpec extends Specification {
         new life.qbic.identity.application.throttle.AuthAttemptThrottle(
             new PermissiveCounter(), 10, Duration.ofMinutes(15), Duration.ofMinutes(15),
             5, Duration.ofMinutes(15), Duration.ofMinutes(15), 1000, Duration.ofMinutes(15),
-            Duration.ofMinutes(15)))
+            Duration.ofMinutes(15)), new life.qbic.identity.application.mfa.MfaAuditTrail(new life.qbic.identity.application.mfa.RecordingAuditRepository()))
   }
 
   // ---------------------------------------------------------------- the report

@@ -43,7 +43,7 @@ class RecoveryCodeThrottleSpec extends Specification {
       10, BLOCK, BLOCK,
       5, BLOCK, BLOCK,
       LIMIT, BLOCK, BLOCK)
-  RecoveryCodeService service = new RecoveryCodeService(repository, encoder, throttle)
+  RecoveryCodeService service = new RecoveryCodeService(repository, encoder, throttle, new life.qbic.identity.application.mfa.MfaAuditTrail(new life.qbic.identity.application.mfa.RecordingAuditRepository()))
 
   Instant now = Instant.now()
 

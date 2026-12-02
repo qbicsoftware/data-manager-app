@@ -31,7 +31,7 @@ class TotpEnrolmentServiceSpec extends Specification {
     def setup() {
         protector = new FakeProtector()
         repository = new FakeRepository()
-        service = new TotpEnrolmentService(repository, protector)
+        service = new TotpEnrolmentService(repository, protector, new life.qbic.identity.application.mfa.MfaAuditTrail(new life.qbic.identity.application.mfa.RecordingAuditRepository()))
     }
 
     // ---------------------------------------------------------------- begin

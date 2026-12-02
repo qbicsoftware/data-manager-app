@@ -56,11 +56,11 @@ class EnrolmentChosenNameSpec extends Specification {
     def encoder = new life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder(
         "p".repeat(life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder.MIN_PEPPER_LENGTH))
 
-    enrolmentService = new TotpEnrolmentService(factors, protector)
+    enrolmentService = new TotpEnrolmentService(factors, protector, new life.qbic.identity.application.mfa.MfaAuditTrail(Mock(life.qbic.identity.domain.repository.MfaAuditRepository)))
     secondFactorService = new SecondFactorService(factors, recoveryCodes,
-        new MfaPolicy("OPTIONAL", WINDOW, ""))
+        new MfaPolicy("OPTIONAL", WINDOW, ""), new life.qbic.identity.application.mfa.MfaAuditTrail(Mock(life.qbic.identity.domain.repository.MfaAuditRepository)))
     def recoveryCodeService = new life.qbic.identity.application.mfa.RecoveryCodeService(
-        recoveryCodes, encoder, throttle)
+        recoveryCodes, encoder, throttle, new life.qbic.identity.application.mfa.MfaAuditTrail(Mock(life.qbic.identity.domain.repository.MfaAuditRepository)))
 
     def userInformation = Stub(life.qbic.identity.api.UserInformationService) {
       findById(USER_ID) >> Optional.of(new life.qbic.identity.api.UserInfo(
