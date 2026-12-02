@@ -14,6 +14,7 @@ import com.vaadin.flow.server.streams.DownloadHandler;
 import com.vaadin.flow.server.streams.DownloadResponse;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import java.time.Year;
+import life.qbic.datamanager.views.landing.NewsPage;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
@@ -126,6 +127,10 @@ public class FooterComponent extends Footer {
             new RouterLink("Data Privacy Agreement", DataPrivacyAgreement.class),
             new RouterLink("Legal Notice", LegalNotice.class)),
         linkGroup("Resources",
+            // A RouterLink, not an external link: the news pages are routes in this
+            // application. The footer is also the only way to reach them from inside
+            // the app, since the news is published for people who have not signed in.
+            new RouterLink("What's new", NewsPage.class),
             externalLink(documentationUrl, "Documentation"),
             externalLink(apiUrl, "API"),
             externalLink(sourceCodeUrl, "Source Code")),

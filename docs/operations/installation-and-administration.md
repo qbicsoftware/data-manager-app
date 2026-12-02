@@ -361,6 +361,10 @@ Run through this before the first production deployment and after any proxy chan
 - [ ] `ARTEMIS_*` set and the broker reachable
 - [ ] `ORCID_CLIENT_ID` / `ORCID_CLIENT_SECRET` set, and the registered redirect URI matches the
       public origin
+- [ ] `NEWS_FEED_URL` set to the published feed, **or** deliberately left empty
+      (see [`news-feed.md`](news-feed.md)). Empty is a supported mode: the bundled snapshot is
+      served and the news pages still render. It is not a schema change and needs no migration —
+      but without it a deployment shows only the announcements that shipped with the release
 
 ### Schema
 

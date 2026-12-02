@@ -92,3 +92,10 @@ __pycache__/
 # Mock-up runtime: generated database, throwaway vault, screenshots and logs.
 # Recreated from scratch by ./scripts/mockup/run.sh --clean, never committed.
 .mockup/
+
+# The news publisher lives in its own repo (qbicsoftware/rdm-news). A copy here would drift
+# from the one that actually deploys.
+scripts/news/
+
+# Working notes and design-review artefacts: process, not outcomes.
+.design-reviews/

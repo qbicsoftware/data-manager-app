@@ -2,7 +2,7 @@ package life.qbic.datamanager.views.landing;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasElement;
-import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.router.PageTitle;
@@ -14,7 +14,8 @@ import java.util.Objects;
 import life.qbic.datamanager.announcements.AnnouncementService;
 import life.qbic.datamanager.views.DataManagerLayout;
 import life.qbic.datamanager.views.LandingPageTitleAndLogo;
-import life.qbic.datamanager.views.MainPage;
+import life.qbic.datamanager.views.login.LoginLayout;
+import life.qbic.datamanager.views.register.UserRegistrationMain;
 import life.qbic.datamanager.views.general.footer.FooterComponent;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -31,8 +32,8 @@ public class LandingPageLayout extends DataManagerLayout implements RouterLayout
   private static final long serialVersionUID = 8899881833038660866L;
   private final Div landingPageContent = new Div();
   private final LandingPageTitleAndLogo landingPageTitleAndLogo = new LandingPageTitleAndLogo();
-  private Button login;
-  private Button register;
+  private RouterLink login;
+  private RouterLink register;
 
   public LandingPageLayout(@Autowired LandingPageHandlerInterface handlerInterface,
       @Autowired FooterComponent footerComponent,
@@ -46,12 +47,11 @@ public class LandingPageLayout extends DataManagerLayout implements RouterLayout
     createNavBarContent();
     registerToHandler(handlerInterface);
   }
-
-  Button login() {
+  RouterLink login() {
     return login;
   }
 
-  Button register() {
+  RouterLink register() {
     return register;
   }
 
@@ -60,19 +60,83 @@ public class LandingPageLayout extends DataManagerLayout implements RouterLayout
   }
 
   private void createNavBarContent() {
-    RouterLink dataManagerTitle = new RouterLink("Data Manager", MainPage.class);
+    // The masthead links home, and home is the landing page: a visitor who is not
+    // signed in gets the product page there, a signed-in user is forwarded to the
+    // project list.
+    RouterLink dataManagerTitle = new RouterLink("Data Manager", LandingPage.class);
     dataManagerTitle.setClassName("navbar-title");
     addToNavbar(dataManagerTitle, createHeaderButtonLayout());
   }
 
+  /**
+   * The signed-out masthead's right-hand cluster, in reading order: what's new, then signing in.
+   * <p>
+   * The news link sits at the START of this row rather than at the end of the bar. It used to be
+   * added after the brand, at x=929 with the auth buttons, which put a navigation link in the
+   * middle of the page's right side with nothing to its left -- it read as orphaned, because the
+   * only thing near it was the sign-in cluster it does not belong to. Leading the button row gives
+   * it a neighbour it belongs with (the controls, not the brand) and a single right-aligned cluster
+   * instead of two things floating at the right edge.
+   * <p>
+   * Order in this constructor is the visual order, because it is an {@link HorizontalLayout}.
+   */
   private HorizontalLayout createHeaderButtonLayout() {
-    register = new Button("Register");
-    login = new Button("Login");
+    // A visitor can arrive here cold, so the masthead offers the one place they may want to read
+    // before deciding to log in. It is a link, not a button: it navigates, it does not act.
+    //
+    // Its own class, NOT "navbar-title". That class styles the brand mark, so reusing it made this
+    // link render at brand weight and brand colour -- a stray second title rather than a nav link.
+    // See .navbar-news-link in navbar.css.
+    RouterLink news = new RouterLink("What's new", NewsPage.class);
+    news.addClassName("navbar-news-link");
 
-    HorizontalLayout loggedOutButtonLayout = new HorizontalLayout(register, login);
-    loggedOutButtonLayout.addClassName("button-layout-spacing");
+    /*
+     * "Contact" scrolls to the closing band on this page; it does not navigate.
+     *
+     * That band sits below the feature list and the news teaser, so it is off-screen on any normal
+     * viewport. A reader who wants to ask a question had no way to learn the contact block is one
+     * band further down.
+     *
+     * It is an ordinary Anchor with href="#contact" and NO click handler. Fragment navigation is
+     * enough: the scroll container is vaadin-app-layout's shadow-DOM `part="content"` (measured:
+     * overflow-y auto, 1679px of content in 883px), and the browser scrolls ancestors to reveal a
+     * targeted element by itself. Adding a scrollIntoView handler would duplicate what the platform
+     * already does, and would be the sixth place in this file where a simple link is reimplemented
+     * in Java.
+     *
+     * The main soft-jump caveat: `html { scroll-behavior: smooth }` is not set, so this jumps rather
+     * than glides. That is deliberate -- smooth scrolling is motion the reader did not ask for, and
+     * it fights prefers-reduced-motion unless wrapped in a media query.
+     */
+    Anchor contact = new Anchor("#contact", "Contact");
+    contact.addClassName("navbar-news-link");
 
+    /*
+     * RouterLink wearing the application's button styling, not Button.
+     *
+     * These were Buttons whose only job was to call UI.navigate(...) from a click listener, which
+     * made "Log in" behave unlike every other way into the application: no href, so no
+     * middle-click, no open-in-new-tab, and nothing for a crawler or a reader's link-hover preview
+     * to show. The target was also a path string (AppRoutes.LOGIN), which ignores a deployed
+     * context path.
+     *
+     * As a RouterLink the URL comes from the route registry, so the context path is the
+     * framework's problem, and the element is a real anchor. vaadin-button styling is applied
+     * directly to the anchor so it renders identically to the app's Buttons -- that sameness is
+     * the point: the same control must not change shape between the landing page and the app.
+     */
+    register = new RouterLink("Register", UserRegistrationMain.class);
+    login = new RouterLink("Log in", LoginLayout.class);
+    // The class name is deliberate: Vaadin's theme selectors are element selectors
+    // (vaadin-button.primary), so a class alone matches nothing on an <a>. button.css carries an
+    // explicit a.vaadin-button-as-link block so the two render identically.
+    for (RouterLink link : java.util.List.of(register, login)) {
+      link.addClassName("vaadin-button-as-link");
+    }
     login.addClassName("primary");
+
+    HorizontalLayout loggedOutButtonLayout = new HorizontalLayout(news, contact, register, login);
+    loggedOutButtonLayout.addClassName("button-layout-spacing");
 
     return loggedOutButtonLayout;
   }
@@ -86,9 +150,65 @@ public class LandingPageLayout extends DataManagerLayout implements RouterLayout
   @Override
   public void showRouterLayoutContent(HasElement content) {
     landingPageContent.removeAll();
-    //Ensures that the data manager title und UT Logo is always present in this layout
-    landingPageContent.getElement().appendChild(landingPageTitleAndLogo.getElement());
+
+    /*
+     * The brand block is suppressed for the product landing page and the news pages.
+     *
+     * Every news page owns its heading -- the landing page has a hero with the institutional lockup
+     * in it, the list and the entry pages start with "What's new" or the entry's own title. The
+     * block above them repeats that and cost roughly 330px of the first screen; with it in place the
+     * latest announcement began about 1500px down, which is the one thing a returning visitor
+     * checking "what shipped" must not have to scroll past.
+     */
+    if (!suppressesBrandBlock(content)) {
+      landingPageContent.getElement().appendChild(landingPageTitleAndLogo.getElement());
+    }
+
+    /*
+     * The auth forms keep the block but get it compact.
+     *
+     * They do need the institutional mark: it says whose service this is before asking for an email
+     * address, and a form asking for credentials from an unmarked page is worse than one that takes
+     * a moment longer to reach. What they do not need is a 210px brand block above the form on a
+     * phone, which is what it measured.
+     *
+     * The class goes on the content wrapper rather than on the block, because more than the block
+     * has to change: the page background and the vertical rhythm do too, and those are properties of
+     * the page. See .auth-form-layout in landing.css.
+     *
+     * Removed first, because the layout and its content wrapper are @UIScope: navigating from an
+     * auth form to the landing page would otherwise leave the class behind.
+     */
+    landingPageContent.getClassNames().remove("auth-form-layout");
+    if (isAuthForm(content)) {
+      landingPageContent.addClassName("auth-form-layout");
+    }
+
     landingPageContent.getElement().appendChild(content.getElement());
     super.showRouterLayoutContent(landingPageContent);
   }
+
+  private static boolean suppressesBrandBlock(HasElement content) {
+    // One base class rather than a list of page types: a new anonymous news page inherits the
+    // decision, and forgetting to add it to a list is the failure mode a list invites.
+    return content instanceof AbstractNewsView;
+  }
+
+  /**
+   * Whether this page is an authentication form, and should therefore get the compact masthead.
+   * <p>
+   * "Not the landing page, not a news page" is the definition, rather than an enumerated list. Every
+   * view routed through this layout is either the landing page, a news page, or an auth form --
+   * measured across all ten {@code @Route(layout = LandingPageLayout.class)} declarations. A list of
+   * five auth view classes would silently keep the next one (a new confirmation screen, say) on the
+   * old tall brand block, which is exactly the kind of omission a list invites.
+   * <p>
+   * The distinction matters because the two page kinds want opposite things. A landing page is for
+   * reading and wants a hero. An auth form is for doing one thing, and everything above the form is
+   * in the way of it.
+   */
+  private static boolean isAuthForm(HasElement content) {
+    return !suppressesBrandBlock(content) && !(content instanceof LandingPage);
+  }
+
 }

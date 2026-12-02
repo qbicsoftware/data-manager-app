@@ -50,6 +50,64 @@ An `SMTPAppender` also logs "Couldn't connect to host, port 127.0.0.1, 587" afte
 every error. Mail is not provisioned; that line is expected and is not the failure
 you are chasing.
 
+## Styling and the frontend: why the mock-up restarts the app
+
+**The mock-up runs Vaadin in production mode, on purpose.** `run.sh` starts
+`java -jar` with `vaadin.productionMode=true`, and the theme is served from inside
+that jar. That is right for rehearsing the deployed artifact and wrong for
+iterating on a stylesheet, because every change needs a new jar.
+
+The setting is not arbitrary. `vaadin-spring` declares `vaadin-dev-server` at
+`provided` scope, so a Spring Boot jar never contains it. Launch that jar with
+`productionMode=false` and the application refuses to start:
+
+```
+java.lang.RuntimeException: 'vaadin-dev-server' not found.
+```
+
+### Two loops
+
+| You changed | Use | Cost |
+|---|---|---|
+| A stylesheet or a view | `./scripts/mockup/dev.sh` — Maven, dev mode, theme from disk | a few seconds |
+| A stylesheet or a view, through this script | rebuild the jar, then `--stop` and start | ~2.5 min |
+
+**There is no middle option.** `process-classes` copies class files only; in
+production mode the theme exists solely as Vite's output inside the jar
+(`META-INF/VAADIN/webapp/VAADIN/build/generated-*.css`), so any `frontend/` change
+needs `build-frontend`. Use `dev.sh` for frontend work and this script for
+rehearsing the deployed artifact.
+
+### The dev server
+
+`scripts/mockup/dev.sh` starts the application through Maven with the dev server
+enabled: CSS arrives by HMR, Java restarts the app server. It needs, once:
+
+- `com.vaadin:vaadin-dev` at the project's Vaadin version — declared in the
+  `development` profile of `datamanager-app/pom.xml`, so `spring-boot:run` finds
+  it and the release jar still does not.
+- A first run with network, so Vaadin can download Node and the frontend
+  dependencies. There is no `package.json` in the repository: Vaadin generates it.
+
+```sh
+DM_DEV_WORK=/tmp/mine DM_DEV_APP_PORT=48044 ./scripts/mockup/dev.sh
+```
+
+### Do not rebuild a jar under a running instance
+
+A JVM started with `java -jar` reads classes from that jar lazily. Replacing the
+file while it runs leaves the process with a truncated central directory, and
+every subsequent request fails with:
+
+```
+java.io.UncheckedIOException: java.io.EOFException
+  at org.springframework.boot.loader.zip.ZipContent.loadZipCentralDirectoryFileHeaderRecord
+```
+
+`run.sh --stop` before every rebuild. A process that outlives its work directory
+also holds the H2 lock, and the next start dies with `Database may be already in
+use` — which reads like a database fault and is not one.
+
 ## What it replaces
 
 Booting the application normally requires two MariaDB databases, an Artemis

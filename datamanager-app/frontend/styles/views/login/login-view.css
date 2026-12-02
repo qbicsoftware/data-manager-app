@@ -1,15 +1,109 @@
-.max-width-15vw {
-  max-width: 15vw;
+/*
+ * The login card's surface, in one rule that cannot be outranked by Lumo's utilities.
+ *
+ * WHY THE ELEMENT NAME IS IN THE SELECTOR
+ * The card also carries Lumo utility classes (shadow-l, rounded-m, border-contrast-10, w-full). Those
+ * are single-class selectors, exactly as specific as .login-card-width, and Lumo is imported after
+ * the application theme -- so on a tie Lumo won. Each collision was invisible until measured:
+ *
+ *   w-full             -> width:100%, the card filled the page (measured 1236px)
+ *   shadow-l           -> the two-blur shadow this pass set out to delete (still computed)
+ *   rounded-m          -> radius stayed 3.5px instead of 10px
+ *   border-contrast-10 -> border stayed the translucent Lumo token
+ *
+ * Removing them one at a time worked but left a trap: any future Lumo class on this element silently
+ * wins again. One extra simple selector (the element name) outranks all of them together and cannot
+ * be defeated by import order. The utilities can stay; they simply no longer decide anything.
+ *
+ * max-width, not width: a width on this element does not take effect at all. The card is a
+ * vaadin-vertical-layout, and that element ships a :host rule setting its own width (100%), which a
+ * class on the host loses to. max-width does apply -- which is why the old max-width: 15vw was the
+ * only width rule that ever had an effect here, and why the card looked like it was 300px (its
+ * min-width) rather than 192px.
+ */
+vaadin-vertical-layout.login-card-width {
+  max-width: 24rem;
+  /*
+   * The white surface has to be declared HERE, even though the card also carries Lumo's "bg-base".
+   *
+   * While the login form's own wrapper was painting white (see #login-form::part(form) below), the
+   * card's own fill was invisible work being done by someone else -- so when the wrapper was
+   * stripped, the card went transparent and the page tint showed straight through it. Measured
+   * after that fix: background-color was rgba(0,0,0,0). The surface belongs to the card.
+   */
+  background-color: var(--lumo-base-color);
+  border: 1px solid #e2e7ee;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(26, 43, 63, 0.04);
 }
 
-.min-width-300px {
-  min-width: 300px;
+/* The heading is the page's heading here, sized accordingly. */
+.login-card-width h2 {
+  font-size: var(--lumo-font-size-xl);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  /* No negative margin: offsetting the flex gap that way overlaps the next element with this
+   * heading's descenders instead of tightening the spacing. See .card-layout > h2 in div.css. */
+  margin: 0;
 }
 
-/* Vaadin 25: vaadin-login-form-wrapper was removed; form part is now directly on vaadin-login-form */
+/* The action spans the card and is a comfortable target. */
+.login-card-width vaadin-button[theme~="primary"] {
+  width: 100%;
+  min-height: 2.75rem;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+/*
+ * Vaadin 25 keeps the login form's wrapper inside the component's shadow DOM, exposed as part="form".
+ *
+ * It arrives with Lumo's default chrome: a white fill and its own border/radius/shadow, sized to the
+ * form rather than to the card. That rectangle used to be hidden: the host card carried Lumo's
+ * "border" utility, so there was a same-coloured surface at the same width and the wrapper's edges
+ * did not show. Once the host's surface became the only one (see the rule above), the wrapper's
+ * white box reappeared INSIDE the card as three bands -- measured at part="form", 300x259, rgb(255,
+ * 255,255) -- behind the fields, behind the button and behind "Forgot password".
+ *
+ * The card owns the surface, so the wrapper is stripped to nothing but layout.
+ */
 #login-form::part(form) {
   padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  /*
+   * The width has to be asserted against the form element AS WELL, and that is not redundant.
+   *
+   * ::part(form) styles the wrapper inside the shadow DOM; it cannot undo a width the component sets
+   * on its own host. Lumo caps vaadin-login-form at a fixed width, and the element is a flex item
+   * here with flex: 0 1 auto, so it was being laid out at 206px inside a 298px content box --
+   * measured. The fields inside are width:100% of THAT, so each field came out 206px wide and sat
+   * flush left under a full-width heading and a full-width button. That is the "fields look weird":
+   * two different right edges in one card.
+   *
+   * Both selectors below are scoped to the login form, so nothing here reaches a field elsewhere.
+   */
+  max-width: none;
+  width: 100%;
 }
+
+.login-card-width vaadin-login-form {
+  width: 100%;
+  /* A flex item will not shrink below min-width:auto; the fields need the whole content box. */
+  min-width: 0;
+  align-self: stretch;
+}
+
+/*
+ * The ORCID control is a span styled as a card, and its class name describes ITSELF, not the page
+ * card: .login-card { background: var(--lumo-base-color); border: 1px solid ... } in span.css.
+ * It is unrelated to .login-card-width. Its white fill is intentional and correct -- it reads as a
+ * second, alternative way in -- so it is left alone. Noted here only because the name is confusing
+ * enough that a future reader may assume the two are the same component.
+ */
 
 /* Restore compact input field styling to match Vaadin 24 appearance */
 #login-form vaadin-text-field,
