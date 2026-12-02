@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import life.qbic.identity.domain.model.mfa.OtpauthUri;
+import life.qbic.identity.domain.model.mfa.MfaAuditEvent;
 import life.qbic.identity.domain.model.mfa.ProtectedSecret;
 import life.qbic.identity.domain.model.mfa.SecondFactor;
 import life.qbic.identity.domain.model.mfa.Totp;
@@ -29,10 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <em>ciphertext</em>, so the session holding it is no more sensitive than the factor table will be —
  * except for the URI, which the UI must render once and must never log (see its record documentation).</p>
  *
- * <p><b>Audit.</b> Confirmation writes an audit line. The durable, queryable trail required by
- * AUTH-R-04 (enrolment, use, recovery, admin re-enrolment) is M5-5; this slice records the event so an
- * operator can already see enrolments in the log, and does not invent a second audit mechanism the
- * later task would have to replace.</p>
+ * <p><b>Audit.</b> Confirmation writes a durable row through {@code MfaAuditTrail} (AUTH-R-04, M5-5),
+ * in addition to the log line. The log is for operators watching a deploy; the row is for the question
+ * asked months later, "was a factor enrolled on this account, and when".</p>
  *
  * @since 1.0.0
  */
@@ -49,12 +49,14 @@ public class TotpEnrolmentService {
 
   private final SecondFactorRepository secondFactorRepository;
   private final SecondFactorSecretProtector secretProtector;
+  private final MfaAuditTrail auditTrail;
 
   public TotpEnrolmentService(SecondFactorRepository secondFactorRepository,
-      SecondFactorSecretProtector secretProtector) {
+      SecondFactorSecretProtector secretProtector, MfaAuditTrail auditTrail) {
     this.secondFactorRepository = requireNonNull(secondFactorRepository,
         "secondFactorRepository must not be null");
     this.secretProtector = requireNonNull(secretProtector, "secretProtector must not be null");
+    this.auditTrail = requireNonNull(auditTrail, "auditTrail must not be null");
   }
 
   /**
@@ -131,6 +133,9 @@ public class TotpEnrolmentService {
     SecondFactor saved = secondFactorRepository.save(factor);
     log.info("Enrolled %s second factor %s for user %s"
         .formatted(saved.type(), saved.id(), saved.userId()));
+    // AUTH-R-04, enrolment. Recorded after the factor is persisted, so the row never claims a factor
+    // that failed to save — an audit trail that leads the data is worse than none.
+    auditTrail.succeeded(pending.userId(), MfaAuditEvent.Event.FACTOR_ENROLLED, saved.id(), null, now);
     return saved;
   }
 }

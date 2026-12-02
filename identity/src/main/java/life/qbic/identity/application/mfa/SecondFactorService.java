@@ -6,6 +6,7 @@ import static life.qbic.logging.service.LoggerFactory.logger;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import life.qbic.identity.domain.model.mfa.MfaAuditEvent;
 import life.qbic.identity.domain.model.mfa.MfaPolicyMode;
 import life.qbic.identity.domain.model.mfa.SecondFactor;
 import life.qbic.identity.domain.model.mfa.SecondFactorRemoval;
@@ -44,14 +45,17 @@ public class SecondFactorService {
   private final SecondFactorRepository secondFactorRepository;
   private final RecoveryCodeRepository recoveryCodeRepository;
   private final MfaPolicy policy;
+  private final MfaAuditTrail auditTrail;
 
   public SecondFactorService(SecondFactorRepository secondFactorRepository,
-      RecoveryCodeRepository recoveryCodeRepository, MfaPolicy policy) {
+      RecoveryCodeRepository recoveryCodeRepository, MfaPolicy policy,
+      MfaAuditTrail auditTrail) {
     this.secondFactorRepository = requireNonNull(secondFactorRepository,
         "secondFactorRepository must not be null");
     this.recoveryCodeRepository = requireNonNull(recoveryCodeRepository,
         "recoveryCodeRepository must not be null");
     this.policy = requireNonNull(policy, "policy must not be null");
+    this.auditTrail = requireNonNull(auditTrail, "auditTrail must not be null");
   }
 
   /**
@@ -133,6 +137,10 @@ public class SecondFactorService {
     }
     secondFactorRepository.save(factor);
     log.info("Removed second factor %d of user %s".formatted(factorId, userId));
+    // AUTH-R-04, removal. This is the event that matters most in an incident: removing a factor needs
+    // the password AND the factor, so a removal in a session nobody recognises is the strongest
+    // available signal that somebody has both.
+    auditTrail.succeeded(userId, MfaAuditEvent.Event.FACTOR_REMOVED, factorId, null, now);
 
     if (outcome == Outcome.TURNS_OFF_TWO_FACTOR) {
       int retired = recoveryCodeRepository.invalidateAllFor(userId, now);

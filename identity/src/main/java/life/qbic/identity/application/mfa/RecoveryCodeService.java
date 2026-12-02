@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import java.time.Duration;
 import life.qbic.identity.application.throttle.AuthAttemptThrottle;
+import life.qbic.identity.domain.model.mfa.MfaAuditEvent;
 import life.qbic.identity.domain.model.mfa.RecoveryCode;
 import life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder;
 import life.qbic.identity.domain.model.mfa.RecoveryCodes;
@@ -41,15 +42,18 @@ public class RecoveryCodeService {
   private final RecoveryCodeRepository recoveryCodeRepository;
   private final RecoveryCodeEncoder recoveryCodeEncoder;
   private final AuthAttemptThrottle throttle;
+  private final MfaAuditTrail auditTrail;
 
   @Autowired
   public RecoveryCodeService(RecoveryCodeRepository recoveryCodeRepository,
-      RecoveryCodeEncoder recoveryCodeEncoder, AuthAttemptThrottle throttle) {
+      RecoveryCodeEncoder recoveryCodeEncoder, AuthAttemptThrottle throttle,
+      MfaAuditTrail auditTrail) {
     this.recoveryCodeRepository = requireNonNull(recoveryCodeRepository,
         "recoveryCodeRepository must not be null");
     this.recoveryCodeEncoder = requireNonNull(recoveryCodeEncoder,
         "recoveryCodeEncoder must not be null");
     this.throttle = requireNonNull(throttle, "throttle must not be null");
+    this.auditTrail = requireNonNull(auditTrail, "auditTrail must not be null");
   }
 
   /**
@@ -71,6 +75,7 @@ public class RecoveryCodeService {
         .toList());
 
     // Counts only: the codes themselves must never reach a log appender.
+    auditTrail.succeeded(userId, MfaAuditEvent.Event.RECOVERY_CODES_GENERATED, null, null, now);
     log.info("Generated %d recovery codes for user %s (%d previous codes retired)"
         .formatted(rawCodes.size(), userId, retired));
     return new RecoveryCodeSet(userId, rawCodes, now);
@@ -156,9 +161,14 @@ public class RecoveryCodeService {
       throttle.onSuccess(AuthAttemptThrottle.Scope.SECOND_FACTOR, userId);
       log.info("A recovery code was redeemed at the login challenge for user %s"
           .formatted(userId));
+      // AUTH-R-04, recovery use. The break-glass path being used is exactly the event a support team
+      // wants to see afterwards: it means the primary factor was unavailable.
+      auditTrail.succeeded(userId, MfaAuditEvent.Event.RECOVERY_CODE_REDEEMED, null, null, now);
       return new Redemption(Outcome.REDEEMED, null);
     }
     log.warn("A recovery code was refused at the login challenge for user %s".formatted(userId));
+    // Refusals are recorded too: a burst against one account is a guess attempt (see MfaAuditEvent).
+    auditTrail.rejected(userId, MfaAuditEvent.Event.RECOVERY_CODE_REDEEMED, null, null, now);
     return new Redemption(Outcome.REJECTED, null);
   }
 

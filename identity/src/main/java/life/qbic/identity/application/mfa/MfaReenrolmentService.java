@@ -14,6 +14,7 @@ import life.qbic.identity.application.communication.Recipient;
 import life.qbic.identity.application.communication.Subject;
 import life.qbic.identity.domain.model.EmailAddress;
 import life.qbic.identity.domain.model.User;
+import life.qbic.identity.domain.model.mfa.MfaAuditEvent;
 import life.qbic.identity.domain.model.mfa.MfaPolicyMode;
 import life.qbic.identity.domain.repository.SecondFactorRepository;
 import life.qbic.identity.domain.repository.UserRepository;
@@ -61,13 +62,15 @@ public class MfaReenrolmentService {
   private final EmailService emailService;
   private final MfaReenrolmentLinkSupplier linkSupplier;
   private final MfaPolicy policy;
+  private final MfaAuditTrail auditTrail;
 
   public MfaReenrolmentService(UserRepository userRepository,
       SecondFactorRepository secondFactorRepository,
       VerificationLinkService verificationLinkService,
       EmailService emailService,
       MfaReenrolmentLinkSupplier linkSupplier,
-      MfaPolicy policy) {
+      MfaPolicy policy,
+      MfaAuditTrail auditTrail) {
     this.userRepository = requireNonNull(userRepository, "userRepository must not be null");
     this.secondFactorRepository = requireNonNull(secondFactorRepository,
         "secondFactorRepository must not be null");
@@ -76,6 +79,7 @@ public class MfaReenrolmentService {
     this.emailService = requireNonNull(emailService, "emailService must not be null");
     this.linkSupplier = requireNonNull(linkSupplier, "linkSupplier must not be null");
     this.policy = requireNonNull(policy, "policy must not be null");
+    this.auditTrail = requireNonNull(auditTrail, "auditTrail must not be null");
   }
 
   /**
@@ -117,6 +121,12 @@ public class MfaReenrolmentService {
           new Recipient(user.emailAddress().get(), user.fullName().get()),
           new Content(mailBody(user.fullName().get(), linkSupplier.reenrolmentUrl(issued.rawToken()))));
       log.info("Second-factor enrolment link sent to user %s".formatted(user.id().get()));
+      // AUTH-R-04, the "administrative re-enrolment" clause. This is the closest thing the product has
+      // to that action: it is self-service by design (a mailbox must not override an existing factor),
+      // and the row is how the distinction stays visible — if an admin path is ever added, its rows will
+      // carry a different actorId in the same table instead of a new mechanism.
+      auditTrail.succeeded(user.id().get(), MfaAuditEvent.Event.REENROLMENT_LINK_ISSUED, null, null,
+          now);
     } catch (CommunicationException e) {
       log.error("Second-factor enrolment link could not be sent to user %s: %s"
           .formatted(user.id().get(), e.getClass().getSimpleName()));

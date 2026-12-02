@@ -6,6 +6,7 @@ import static life.qbic.logging.service.LoggerFactory.logger;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import life.qbic.identity.domain.model.mfa.MfaAuditEvent;
 import life.qbic.identity.domain.model.mfa.SecondFactor;
 import life.qbic.identity.domain.model.mfa.SecondFactorType;
 import life.qbic.identity.domain.model.mfa.Totp;
@@ -58,14 +59,16 @@ public class SecondFactorVerificationService {
   private final SecondFactorRepository secondFactorRepository;
   private final SecondFactorSecretProtector secretProtector;
   private final AuthAttemptThrottle throttle;
+  private final MfaAuditTrail auditTrail;
 
   public SecondFactorVerificationService(SecondFactorRepository secondFactorRepository,
       SecondFactorSecretProtector secretProtector,
-      AuthAttemptThrottle throttle) {
+      AuthAttemptThrottle throttle, MfaAuditTrail auditTrail) {
     this.secondFactorRepository = requireNonNull(secondFactorRepository,
         "secondFactorRepository must not be null");
     this.secretProtector = requireNonNull(secretProtector, "secretProtector must not be null");
     this.throttle = requireNonNull(throttle, "throttle must not be null");
+    this.auditTrail = requireNonNull(auditTrail, "auditTrail must not be null");
   }
 
   /**
@@ -134,6 +137,9 @@ public class SecondFactorVerificationService {
           throttle.onSuccess(AuthAttemptThrottle.Scope.SECOND_FACTOR, userId);
           log.info("Second factor %s of user %s verified at step %d"
               .formatted(factor.id(), userId, matchedStep.getAsLong()));
+          // AUTH-R-04, factor use. No step number and no code: the audit row answers "which factor, for
+          // whom, when", and the replay counter already holds the step for the algorithm's own use.
+          auditTrail.succeeded(userId, MfaAuditEvent.Event.FACTOR_USED, factor.id(), null, now);
           return new Result(Outcome.VERIFIED, factor.id());
         }
         if (matchedStep.isPresent()) {
@@ -153,6 +159,9 @@ public class SecondFactorVerificationService {
 
     // No code in the message, and no indication of which factor (if any) was close.
     log.warn("Second factor verification failed for user %s".formatted(userId));
+    // Refusals recorded, and without a factorId: naming which factor was closest would be the same
+    // leak the log message avoids.
+    auditTrail.rejected(userId, MfaAuditEvent.Event.FACTOR_USED, null, null, now);
     return new Result(decryptionFailed ? Outcome.UNAVAILABLE : Outcome.REJECTED, null);
   }
 

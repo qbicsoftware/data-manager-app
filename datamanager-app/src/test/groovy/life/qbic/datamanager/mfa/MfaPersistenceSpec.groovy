@@ -9,12 +9,16 @@ import life.qbic.identity.domain.model.mfa.MfaPolicyMode
 import life.qbic.identity.domain.model.mfa.ProtectedSecret
 import life.qbic.identity.domain.model.mfa.RecoveryCode
 import life.qbic.identity.domain.model.mfa.SecondFactor
+import life.qbic.identity.domain.repository.MfaAuditRepository
 import life.qbic.identity.domain.repository.MfaGraceRepository
 import life.qbic.identity.domain.repository.RecoveryCodeRepository
+import life.qbic.identity.application.mfa.MfaAuditTrail
 import life.qbic.identity.application.throttle.AuthAttemptThrottle
 import life.qbic.identity.domain.repository.AuthAttemptCounter
 import life.qbic.identity.domain.repository.SecondFactorRepository
 import life.qbic.identity.infrastructure.mfa.JpaMfaGraceRepository
+import life.qbic.identity.infrastructure.mfa.JpaMfaAuditRepository
+import life.qbic.identity.infrastructure.mfa.JpaMfaAuditRepository.MfaAuditEventEntity as MfaAuditEntity
 import life.qbic.identity.infrastructure.mfa.JpaRecoveryCodeRepository
 import life.qbic.identity.infrastructure.mfa.JpaSecondFactorRepository
 import org.hibernate.boot.MetadataSources
@@ -89,6 +93,7 @@ class MfaPersistenceSpec extends Specification {
                 .addAnnotatedClass(SecondFactor)
                 .addAnnotatedClass(RecoveryCode)
                 .addAnnotatedClass(MfaGrace)
+                .addAnnotatedClass(MfaAuditEntity)
                 .buildMetadata()
                 .buildSessionFactory()
         if (ddlAuto() == "none") {
@@ -151,6 +156,17 @@ class MfaPersistenceSpec extends Specification {
             f = new File("../sql/migrations/drafts/mfa-second-factor.sql")
         }
         def statements = splitStatements(f.text)
+
+        // The audit table lives in its own draft script (it ships in the same batch as the
+        // second-factor tables but is a separate file), so it is picked up here as well. Without this a
+        // real-schema run would fail on the first audit insert with "table not found" — and would hide
+        // the very wiring this spec exists to prove.
+        def audit = new File("sql/migrations/drafts/mfa-audit-event.sql")
+        if (!audit.exists()) {
+            audit = new File("../sql/migrations/drafts/mfa-audit-event.sql")
+        }
+        statements += splitStatements(audit.text)
+
         inTransaction { EntityManager em ->
             // The FK target, in the charset/collation the real `users` table uses. Production always
             // has it; this is scaffolding for a throwaway database only.
@@ -197,6 +213,7 @@ class MfaPersistenceSpec extends Specification {
             em.createNativeQuery("DELETE FROM user_second_factor").executeUpdate()
             em.createNativeQuery("DELETE FROM user_recovery_code").executeUpdate()
             em.createNativeQuery("DELETE FROM user_mfa_grace").executeUpdate()
+            em.createNativeQuery("DELETE FROM mfa_audit_event").executeUpdate()
         }
     }
 
@@ -210,6 +227,16 @@ class MfaPersistenceSpec extends Specification {
 
     private static MfaGraceRepository graces(EntityManager em) {
         new JpaMfaGraceRepository(em)
+    }
+
+    /** The real audit adapter, so a spec can assert the row actually lands in the table. */
+    private static MfaAuditRepository audit(EntityManager em) {
+        new JpaMfaAuditRepository(em)
+    }
+
+    /** A trail wired to the real store. */
+    private static MfaAuditTrail trail(EntityManager em) {
+        new MfaAuditTrail(audit(em))
     }
 
     /**
@@ -411,7 +438,7 @@ class MfaPersistenceSpec extends Specification {
         when: "a set is generated"
         def set = inTransaction { em ->
             new life.qbic.identity.application.mfa.RecoveryCodeService(
-                    recoveryCodes(em), encoder, throttle).generate(USER, NOW)
+                    recoveryCodes(em), encoder, throttle, trail(em)).generate(USER, NOW)
         }
 
         then: "only hashes reached the store"
@@ -421,13 +448,13 @@ class MfaPersistenceSpec extends Specification {
         and: "a printed code redeems by hash alone, without the account"
         inTransaction { em ->
             new life.qbic.identity.application.mfa.RecoveryCodeService(recoveryCodes(em), encoder,
-                    throttle).redeem(set.formattedCodes()[0].toLowerCase(), NOW.plusSeconds(60))
+                    throttle, trail(em)).redeem(set.formattedCodes()[0].toLowerCase(), NOW.plusSeconds(60))
         }
 
         and: "and never again"
         !inTransaction { em ->
             new life.qbic.identity.application.mfa.RecoveryCodeService(recoveryCodes(em), encoder,
-                    throttle).redeem(set.codes()[0], NOW.plusSeconds(120))
+                    throttle, trail(em)).redeem(set.codes()[0], NOW.plusSeconds(120))
         }
 
         and: "the count reflects it"
@@ -441,7 +468,8 @@ class MfaPersistenceSpec extends Specification {
                 "p".repeat(life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder.MIN_PEPPER_LENGTH))
         def set = inTransaction { em ->
             new life.qbic.identity.application.mfa.RecoveryCodeService(
-                    recoveryCodes(em), encoder, permissiveSecondFactorThrottle()).generate("u-2", NOW)
+                    recoveryCodes(em), encoder, permissiveSecondFactorThrottle(), trail(em))
+                    .generate("u-2", NOW)
         }
         def hash = encoder.hash(set.codes()[0])
 
@@ -574,5 +602,85 @@ class MfaPersistenceSpec extends Specification {
         inTransaction { em -> graces(em).findByUserId(USER) }.isEmpty()
         MfaGate.decide(MfaPolicyMode.REQUIRED, false, Optional.empty(), NOW, TWO_DAYS)
                 instanceof MfaGateDecision.GraceGranted
+    }
+
+    // ---------------------------------------------------------------- the audit row (AUTH-R-04)
+
+    /**
+     * <b>The audit trail is a real table, not a mock that says yes.</b>
+     *
+     * <p>{@code MfaAuditTrailSpec} proves the recorder calls its store and {@code MfaAuditWiringSpec}
+     * proves the services call the recorder. Neither would notice a column name that does not exist:
+     * the mock would still record, and the insert would still be "attempted". This case runs against the
+     * real draft schema, so a mapping error fails here instead of on the login path of a deployment.</p>
+     */
+    def "a redeemed recovery code leaves a durable audit row against the real schema"() {
+        given: "a set generated for u-2, which the real store records as a generation event"
+        def encoder = new life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder(
+                "p".repeat(life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder.MIN_PEPPER_LENGTH))
+        def set = inTransaction { em ->
+            new life.qbic.identity.application.mfa.RecoveryCodeService(
+                    recoveryCodes(em), encoder, permissiveSecondFactorThrottle(), trail(em))
+                    .generate("u-2", NOW)
+        }
+
+        and: "the generation event is queryable, with no secret in it"
+        def generated = inTransaction { em ->
+            em.createNativeQuery(
+                    "SELECT userId, actorId, event, outcome FROM mfa_audit_event ORDER BY id")
+                    .resultList
+        }
+        assert generated.size() == 1
+        assert generated.first()[2] == "recovery_codes_generated"
+
+        when: "one of those codes is redeemed"
+        inTransaction { em ->
+            new life.qbic.identity.application.mfa.RecoveryCodeService(
+                    recoveryCodes(em), encoder, permissiveSecondFactorThrottle(), trail(em))
+                    .redeemFor("u-2", set.codes()[0], NOW.plusSeconds(30))
+        }
+
+        then: "a second row records the use, attributed to the account"
+        def rows = inTransaction { em ->
+            em.createNativeQuery(
+                    "SELECT userId, actorId, event, outcome, factorId FROM mfa_audit_event ORDER BY id")
+                    .resultList
+        }
+        rows.size() == 2
+        with(rows[1]) {
+            it[0] == "u-2"
+            it[1] == "u-2"
+            it[2] == "recovery_code_redeemed"
+            it[3] == "succeeded"
+            it[4] == null
+        }
+
+        and: "no column carries anything secret — the row names the event, nothing else"
+        rows.every { row -> row.every { value -> value == null || !(value.toString() == set.codes()[0]) } }
+    }
+
+    def "a refused redemption is recorded as rejected, not omitted"() {
+        given:
+        def encoder = new life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder(
+                "p".repeat(life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder.MIN_PEPPER_LENGTH))
+        inTransaction { em ->
+            new life.qbic.identity.application.mfa.RecoveryCodeService(
+                    recoveryCodes(em), encoder, permissiveSecondFactorThrottle(), trail(em))
+                    .generate("u-2", NOW)
+        }
+
+        when: "a code nobody owns is presented"
+        inTransaction { em ->
+            new life.qbic.identity.application.mfa.RecoveryCodeService(
+                    recoveryCodes(em), encoder, permissiveSecondFactorThrottle(), trail(em))
+                    .redeemFor("u-2", "AAAA-BBBB-CCCC", NOW.plusSeconds(30))
+        }
+
+        then: "the refusal is a row: a table of successes only would hide a guessing attempt"
+        def rows = inTransaction { em ->
+            em.createNativeQuery(
+                    "SELECT event, outcome FROM mfa_audit_event ORDER BY id").resultList
+        }
+        rows.any { it[0] == "recovery_code_redeemed" && it[1] == "rejected" }
     }
 }
