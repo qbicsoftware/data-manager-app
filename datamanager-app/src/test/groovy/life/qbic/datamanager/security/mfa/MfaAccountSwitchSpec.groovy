@@ -53,6 +53,15 @@ import java.time.Instant
  */
 class MfaAccountSwitchSpec extends Specification {
 
+    /**
+     * A cut-off far enough in the past that every account in these tests counts as pre-existing, so a
+     * {@code REQUIRED} posture behaves exactly as it did when an unset cut-off meant "everyone is
+     * eligible". Kept explicit because the policy now refuses to start without it: the property is the
+     * only thing separating "was already here" from "signed up under the rule", and the tests below are
+     * about the window itself, not about who is owed one ({@code UserGraceEligibilitySpec} owns that).
+     */
+    private static final String GRACE_CUTOFF = "2020-01-01T00:00:00Z"
+
   static final String CONTEXT_PATH = "/app"
   static final String ACCOUNT_A = "u-a"
   static final String EMAIL_A = "alice@example.org"
@@ -193,7 +202,7 @@ class MfaAccountSwitchSpec extends Specification {
   // ------------------------------------------------------------------ helpers
 
   private MfaLoginSuccessHandler handlerFor(MfaPolicyMode mode) {
-    def guard = new MfaLoginGuard(factors, graces, new MfaPolicy(mode.name(), GRACE, ""),
+    def guard = new MfaLoginGuard(factors, graces, new MfaPolicy(mode.name(), GRACE, GRACE_CUTOFF),
         { String ignored -> false } as GraceEligibility)
     return new MfaLoginSuccessHandler(guard, requestCache, delegate)
   }

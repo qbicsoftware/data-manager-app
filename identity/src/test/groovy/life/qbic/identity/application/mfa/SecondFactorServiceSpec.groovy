@@ -25,6 +25,15 @@ import java.time.Instant
  */
 class SecondFactorServiceSpec extends Specification {
 
+    /**
+     * A cut-off far enough in the past that every account in these tests counts as pre-existing, so a
+     * {@code REQUIRED} posture behaves exactly as it did when an unset cut-off meant "everyone is
+     * eligible". Kept explicit because the policy now refuses to start without it: the property is the
+     * only thing separating "was already here" from "signed up under the rule", and the tests below are
+     * about the window itself, not about who is owed one ({@code UserGraceEligibilitySpec} owns that).
+     */
+    private static final String GRACE_CUTOFF = "2020-01-01T00:00:00Z"
+
     private static final Instant NOW = Instant.parse("2026-11-17T10:00:00Z")
     private static final ProtectedSecret SECRET =
             ProtectedSecret.ofBase64(Base64.encoder.encodeToString(new byte[32]))
@@ -40,7 +49,7 @@ class SecondFactorServiceSpec extends Specification {
     }
 
     private SecondFactorService serviceFor(MfaPolicyMode mode) {
-        new SecondFactorService(repository, recoveryCodes, new MfaPolicy(mode.name(), MfaPolicy.DEFAULT_GRACE, ""))
+        new SecondFactorService(repository, recoveryCodes, new MfaPolicy(mode.name(), MfaPolicy.DEFAULT_GRACE, GRACE_CUTOFF), new life.qbic.identity.application.mfa.MfaAuditTrail(new life.qbic.identity.application.mfa.RecordingAuditRepository()))
     }
 
     // ---------------------------------------------------------------- renaming

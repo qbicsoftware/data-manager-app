@@ -22,6 +22,15 @@ import java.time.Instant
  */
 class MfaLoginGuardSpec extends Specification {
 
+    /**
+     * A cut-off far enough in the past that every account in these tests counts as pre-existing, so a
+     * {@code REQUIRED} posture behaves exactly as it did when an unset cut-off meant "everyone is
+     * eligible". Kept explicit because the policy now refuses to start without it: the property is the
+     * only thing separating "was already here" from "signed up under the rule", and the tests below are
+     * about the window itself, not about who is owed one ({@code UserGraceEligibilitySpec} owns that).
+     */
+    private static final String GRACE_CUTOFF = "2020-01-01T00:00:00Z"
+
     private static final Instant NOW = Instant.parse("2026-11-18T09:00:00Z")
     private static final Duration GRACE = Duration.ofHours(48)
     /** The guard resolves the account through UserId, so the ids must be real UUIDs. */
@@ -38,7 +47,7 @@ class MfaLoginGuardSpec extends Specification {
     FakeEligibility eligibility = new FakeEligibility()
 
     private MfaLoginGuard guard(MfaPolicyMode mode) {
-        new MfaLoginGuard(factors, graces, new MfaPolicy(mode.name(), GRACE, ""), eligibility)
+        new MfaLoginGuard(factors, graces, new MfaPolicy(mode.name(), GRACE, GRACE_CUTOFF), eligibility)
     }
 
     // ---------------------------------------------------------------- the decision is delegated

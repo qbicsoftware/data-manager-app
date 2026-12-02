@@ -33,6 +33,15 @@ import java.time.Instant
  */
 class MfaChallengeEnforcementFilterSpec extends Specification {
 
+    /**
+     * A cut-off far enough in the past that every account in these tests counts as pre-existing, so a
+     * {@code REQUIRED} posture behaves exactly as it did when an unset cut-off meant "everyone is
+     * eligible". Kept explicit because the policy now refuses to start without it: the property is the
+     * only thing separating "was already here" from "signed up under the rule", and the tests below are
+     * about the window itself, not about who is owed one ({@code UserGraceEligibilitySpec} owns that).
+     */
+    private static final String GRACE_CUTOFF = "2020-01-01T00:00:00Z"
+
     static final String CONTEXT_PATH = "/app"
     static final Duration GRACE = Duration.ofHours(48)
     static final ProtectedSecret SECRET =
@@ -61,7 +70,7 @@ class MfaChallengeEnforcementFilterSpec extends Specification {
 
     private MfaChallengeEnforcementFilter filterFor(MfaPolicyMode mode, boolean owesGrace = true) {
         new MfaChallengeEnforcementFilter(
-                new MfaLoginGuard(factors, graces, new MfaPolicy(mode.name(), GRACE, ""),
+                new MfaLoginGuard(factors, graces, new MfaPolicy(mode.name(), GRACE, GRACE_CUTOFF),
                         { String ignored -> owesGrace } as GraceEligibility))
     }
 
@@ -143,6 +152,36 @@ class MfaChallengeEnforcementFilterSpec extends Specification {
         then:
         1 * chain.doFilter(request, response)
         0 * response.sendRedirect(_)
+    }
+
+    def "a registrant arriving under REQUIRED is stopped by the real eligibility adapter"() {
+        given: "no injected stub — the account record and the cut-off decide, as in the deployment"
+        // A real UUID, not the "u-1" the other cases use: the adapter answers "eligible" for an id it
+        // cannot parse, by design, so a non-UUID here would exercise the conservative fallback instead
+        // of the rule under test.
+        def registrantId = "3f1a7c2e-0b6d-4a51-9c8e-2d7f4b6a1c33"
+        def user = life.qbic.identity.domain.model.User.create(
+                life.qbic.identity.domain.model.FullName.from("Ada Lovelace"),
+                life.qbic.identity.domain.model.EmailAddress.from("ada@example.org"),
+                "ada", life.qbic.identity.domain.model.EncryptedPassword.from(
+                        "a-very-Secur3-pass".toCharArray()))
+        def storage = new RegistrantStorage(user: user)
+        def policy = new MfaPolicy(MfaPolicyMode.REQUIRED.name(), GRACE,
+                Instant.now().minus(Duration.ofDays(1)).toString())
+        def filter = new MfaChallengeEnforcementFilter(new MfaLoginGuard(factors, graces, policy,
+                new life.qbic.identity.application.mfa.UserGraceEligibility(
+                        new EligibleUserRepository(storage), policy)))
+        authenticateAs(registrantId)
+
+        when: "the request boundary is reached with a valid first factor"
+        request.getRequestURI() >> (CONTEXT_PATH + "/projects")
+        filter.doFilter(request, response, chain)
+
+        then: "the account registered after the flip, so it must enrol before it has a session"
+        response.sendRedirect(CONTEXT_PATH + "/login/enrol")
+        0 * chain.doFilter(_, _)
+        graces.stored.isEmpty()
+        SecurityContextHolder.context.authentication == null
     }
 
     def "an enrolment-due account gets no grace row written"() {
@@ -332,5 +371,58 @@ class MfaChallengeEnforcementFilterSpec extends Specification {
         void markFinalReminderSent(String userId, Instant now) {
             // Not modelled: see markDueReminderSent.
         }
+    }
+}
+
+
+/** Minimal user storage for the adapter test: answers with one account, whatever id is asked for. */
+class RegistrantStorage implements life.qbic.identity.domain.repository.UserDataStorage {
+
+    life.qbic.identity.domain.model.User user
+
+    @Override
+    Optional<life.qbic.identity.domain.model.User> findUserById(
+            life.qbic.identity.domain.model.UserId id) {
+        return Optional.ofNullable(user)
+    }
+
+    @Override
+    List<life.qbic.identity.domain.model.User> findUsersByEmailAddress(
+            life.qbic.identity.domain.model.EmailAddress emailAddress) {
+        return user == null ? [] : [user]
+    }
+
+    @Override
+    void save(life.qbic.identity.domain.model.User u) {
+    }
+
+    @Override
+    List<life.qbic.identity.domain.model.User> findAllActiveUsers() {
+        return []
+    }
+
+    @Override
+    Optional<life.qbic.identity.domain.model.User> findUserByUserName(String userName) {
+        return Optional.ofNullable(user)
+    }
+
+    @Override
+    List<life.qbic.identity.domain.model.User> queryActiveUsersWithFilter(String filter,
+            org.springframework.data.domain.Pageable pageable) {
+        return []
+    }
+
+    @Override
+    Optional<life.qbic.identity.domain.model.User> findByOidcIdEqualsAndOidcIssuerEquals(
+            String oidcId, String oidcIssuer) {
+        return Optional.empty()
+    }
+}
+
+/** Reaches the protected constructor so the spec does not inherit the process-wide singleton. */
+class EligibleUserRepository extends life.qbic.identity.domain.repository.UserRepository {
+
+    EligibleUserRepository(life.qbic.identity.domain.repository.UserDataStorage storage) {
+        super(storage)
     }
 }
