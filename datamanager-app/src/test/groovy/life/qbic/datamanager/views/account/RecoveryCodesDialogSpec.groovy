@@ -83,7 +83,7 @@ class RecoveryCodesDialogSpec extends Specification {
         thrown(NullPointerException)
     }
 
-    def "the first-factor warning states the lockout, the in-person check, and that e-mail is not a way in"() {
+    def "the first-factor warning states the lockout and the in-person check"() {
         when:
         def warning = RecoveryCodesDialog.firstFactorLockoutWarning()
         def lower = warning.toLowerCase()
@@ -94,9 +94,9 @@ class RecoveryCodesDialogSpec extends Specification {
         and: "the helpdesk helps, but only after verifying in person"
         lower.contains("in person")
 
-        and: "no e-mail link skips the step — the constraint the whole milestone rests on"
-        lower.contains("no e-mail link")
-        lower.contains("skips the second step")
+        and: "the in-person check is what closes the 'mail me a link' door, without naming it"
+        !lower.contains("e-mail link")
+        !lower.contains("skips the second step")
 
         and: "it must not read as 'support will reset it for you'"
         !lower.contains("reset")

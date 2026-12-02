@@ -1,6 +1,7 @@
 package life.qbic.datamanager.views.login;
 
 import static java.util.Objects.requireNonNull;
+import static life.qbic.logging.service.LoggerFactory.logger;
 
 import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.UI;
@@ -40,7 +41,10 @@ import life.qbic.identity.application.mfa.InvalidTotpCodeException;
 import life.qbic.identity.application.mfa.PendingTotpEnrolment;
 import life.qbic.identity.application.mfa.RecoveryCodeService;
 import life.qbic.identity.application.mfa.RecoveryCodeSet;
+import life.qbic.identity.application.mfa.SecondFactorService;
 import life.qbic.identity.application.mfa.TotpEnrolmentService;
+import life.qbic.logging.api.Logger;
+import life.qbic.identity.domain.model.mfa.SecondFactor;
 import life.qbic.identity.domain.model.mfa.Totp;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -81,6 +85,8 @@ public class RequiredEnrolmentView extends VerticalLayout implements BeforeEnter
   @Serial
   private static final long serialVersionUID = 1L;
 
+  private static final Logger log = logger(RequiredEnrolmentView.class);
+
   /** Where the login path sends an account that must enrol; used by the filter and the success handler. */
   public static final String PATH = "/login/enrol";
 
@@ -95,6 +101,7 @@ public class RequiredEnrolmentView extends VerticalLayout implements BeforeEnter
   private final transient RecoveryCodeService recoveryCodeService;
   private final transient MfaSessionCompletion sessionCompletion;
   private final transient UserDetailsService userDetailsService;
+  private final transient SecondFactorService secondFactorService;
   private final String contactEmail;
 
   private final Div form = new Div();
@@ -108,6 +115,7 @@ public class RequiredEnrolmentView extends VerticalLayout implements BeforeEnter
       RecoveryCodeService recoveryCodeService,
       MfaSessionCompletion sessionCompletion,
       UserDetailsService userDetailsService,
+      SecondFactorService secondFactorService,
       @Value("${qbic.communication.contact.email}") String contactEmail) {
     this.enrolmentService = requireNonNull(enrolmentService, "enrolmentService must not be null");
     this.recoveryCodeService = requireNonNull(recoveryCodeService,
@@ -116,6 +124,8 @@ public class RequiredEnrolmentView extends VerticalLayout implements BeforeEnter
         "sessionCompletion must not be null");
     this.userDetailsService = requireNonNull(userDetailsService,
         "userDetailsService must not be null");
+    this.secondFactorService = requireNonNull(secondFactorService,
+        "secondFactorService must not be null");
     this.contactEmail = requireNonNull(contactEmail, "contactEmail must not be null");
 
     // Top-aligned, not centred: this card is taller than the login card, and centring a too-tall
@@ -138,6 +148,19 @@ public class RequiredEnrolmentView extends VerticalLayout implements BeforeEnter
       return;
     }
     pending = candidate.get();
+
+    // An account that already has a factor must not be offered enrolment again. This page used to
+    // render unconditionally, and because a pending login stays usable for five minutes, reloading
+    // after a confirmation re-rendered the form — and a second confirmation created a SECOND factor
+    // for the same account (MFA-100). Nothing about that state is recoverable by the user.
+    if (!secondFactorService.activeFactors(pending.userId()).isEmpty()) {
+      log.info("Enrolment page reached by user %s, who already has an active factor; completing the "
+          .formatted(pending.userId())
+          + "login instead of enrolling again");
+      sessionCompletion.complete(pending);
+      return;
+    }
+
     render();
   }
 
@@ -148,9 +171,20 @@ public class RequiredEnrolmentView extends VerticalLayout implements BeforeEnter
     Div headingRow = new Div(shield, heading);
     headingRow.addClassName("second-factor-heading");
 
+    // The wording is about the registration, not about signing in. This page used to be reached only by
+    // an account whose grace window had just expired — for which "finish signing in" was accurate. It is
+    // now reached by brand-new registrants, who have never held a session; telling them they are
+    // "finishing" a sign-in, one paragraph above "there is no other way in yet", read as a contradiction
+    // in the tester's screenshot.
+    //
+    // Kept to two sentences on purpose. An earlier version put the recovery-code warning here too, which
+    // is accurate but added three lines above the fold and pushed the primary button past the bottom of
+    // an 800 px viewport — reintroducing exactly the low-resolution problem this page already had
+    // (MFA-93). The warning belongs below the button instead: it describes what happens *after* the
+    // click, and it must not cost the button its position.
     Paragraph intro = new Paragraph(
-        "This installation requires a second factor at sign-in. Add the Data Manager to your "
-            + "authenticator app, then type the code it shows to finish signing in.");
+        "This installation requires a second factor. Add the Data Manager to your authenticator app and "
+            + "type the code it shows to complete your registration.");
 
     enrolment = enrolmentService.begin(pending.userId(), DISPLAY_NAME, pending.email(),
         Instant.now());
@@ -187,7 +221,15 @@ public class RequiredEnrolmentView extends VerticalLayout implements BeforeEnter
     Div codeField = new Div(code, verify);
     codeField.addClassName("second-factor-field");
 
+    // Deliberately no paragraph here announcing the recovery codes. It was added first and then removed:
+    // RecoveryCodesDialog already opens with "Before you finish, save these recovery codes." and follows
+    // it with the lockout sentence, at the moment the codes are actually on screen. Repeating it here
+    // tripled the warning and grew the card by 71 px on a 1280x800 viewport, pushing the primary button
+    // and the support line out of view — the same low-resolution failure this page already had (MFA-93).
     Anchor support = new Anchor("mailto:" + contactEmail, contactEmail);
+    // Deliberately offers no alternative route: the contact address exists for someone who genuinely
+    // cannot install an app, not as a way past the requirement (ADR 0011 B1). "No other way in" is
+    // accurate and stays.
     Paragraph noApp = new Paragraph(
         "Cannot install an authenticator app? Two-factor authentication is required on this "
             + "installation and there is no other way in yet. Contact your QBiC support: ");
@@ -207,8 +249,20 @@ public class RequiredEnrolmentView extends VerticalLayout implements BeforeEnter
       showError("Enter the six-digit code shown by the authenticator app.");
       return;
     }
+    // CONFIRMING THE CODE COMPLETES THE ENROLMENT (MFA-100 decision).
+    //
+    // The recovery-code sheet that follows is advisory: it is the one moment the codes are on screen,
+    // and it says so as loudly as it can, but navigating away does not undo the enrolment. That is a
+    // deliberate product decision — the factor IS proven by the code the user just typed, and holding
+    // the account hostage to a sheet they may not have time for produces a second failure mode (an
+    // account that cannot be used until they return) without preventing anything.
+    //
+    // An earlier revision deferred both writes until the sheet was acknowledged, so a refresh left
+    // nothing behind. It was safe but it made a dismissal destructive, and the sheet cannot be made
+    // un-dismissable without trapping a user who has no printer to hand.
+    SecondFactor factor;
     try {
-      enrolmentService.confirm(enrolment, presented, Instant.now());
+      factor = enrolmentService.confirm(enrolment, presented, Instant.now());
     } catch (InvalidTotpCodeException e) {
       // The one case worth advising on: a phone whose clock has drifted is the usual cause.
       showError("That code is not valid. Check that the phone's clock is set automatically, then try "
@@ -219,12 +273,21 @@ public class RequiredEnrolmentView extends VerticalLayout implements BeforeEnter
       return;
     }
 
+    // Issued in the same breath as the factor: the codes are how the user gets back in, and generating
+    // them here means "an enrolled account always has a code set", which is what lets the settings page
+    // offer regeneration instead of reporting an account with no way back.
     RecoveryCodeSet codes = recoveryCodeService.generate(pending.userId(), Instant.now());
+    log.info("Enrolled second factor %s for user %s; recovery codes issued"
+        .formatted(factor.id(), pending.userId()));
+
+    // The login is finished BEFORE the sheet opens, so dismissing the sheet leaves the user enrolled
+    // and signed in rather than enrolled and stuck. Only the redirect waits.
+    sessionCompletion.establish(pending);
+
     RecoveryCodesDialog dialog = new RecoveryCodesDialog(codes, pending.email(),
         RecoveryCodesDialog.Reason.FIRST_FACTOR);
-    // The session is created only after the acknowledgement: the codes are shown once, and a login
-    // that completes before the user has looked at them cannot be undone.
-    dialog.addCodesSavedListener(event -> sessionCompletion.complete(pending));
+    // Acknowledgement is a shortcut into the application, not the thing that creates the enrolment.
+    dialog.addCodesSavedListener(event -> sessionCompletion.navigate());
     dialog.open();
   }
 

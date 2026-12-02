@@ -2400,3 +2400,20 @@ a.mfa-recovery-action {
   gap: var(--lumo-space-xs);
   flex: none;
 }
+
+/* "Only shown once" — the marker on the one-time recovery-code sheet. Deliberately a badge and not a
+   sentence: the paragraph beneath it says the same thing at length, and this is what catches the eye of
+   someone skimming. Amber rather than red, because the red is spent on the lockout consequence. */
+.mfa-recovery-marker {
+  display: inline-block;
+  margin-bottom: var(--lumo-space-xs);
+  padding: 2px var(--lumo-space-s);
+  border: 1px solid var(--lumo-warning-color, #e0a33e);
+  border-radius: 999px;
+  background-color: var(--lumo-warning-color-10pct, #fff4e0);
+  color: var(--lumo-warning-text-color, #8a4b00);
+  font-size: var(--lumo-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}

@@ -65,12 +65,15 @@ public class RecoveryCodesDialog extends Div {
    */
   public enum Reason {
     /**
-     * Shown right after the first factor was confirmed. The user may not cancel: this is the only
-     * moment at which they are guaranteed to be looking, and the codes are the only self-service way
-     * back in.
+     * Shown at the end of the login-time enrolment, <b>before the factor exists</b>. The user may not
+     * cancel: this is the only moment at which they are guaranteed to be looking, and the codes are the
+     * only self-service way back in.
      */
     FIRST_FACTOR,
-    /** The user asked for a new set on the settings page; they can back out. */
+    /**
+     * Shown from the settings page, where the factor already exists and only a new code set is pending.
+     * The user can back out.
+     */
     REGENERATED
   }
 
@@ -99,18 +102,26 @@ public class RecoveryCodesDialog extends Div {
     requireNonNull(codeSet, "codeSet must not be null");
     requireNonNull(accountEmail, "accountEmail must not be null");
     requireNonNull(reason, "reason must not be null");
-    boolean firstFactor = reason == Reason.FIRST_FACTOR;
+    // Two sheets, two states, and they are decided by the reason: an enrolment sheet (the factor was
+    // just confirmed, so the account is already protected) and a regeneration sheet (the account keeps
+    // working throughout). Both enrolment entry points — registration and settings — now commit the
+    // factor before the sheet opens, so they share one sentence again.
+    boolean enrolment = reason == Reason.FIRST_FACTOR;
 
     dialog = AppDialog.medium();
-    DialogHeader.with(dialog, firstFactor ? "Save your recovery codes" : "Recovery codes");
+    DialogHeader.with(dialog, enrolment ? "Save your recovery codes" : "Recovery codes");
 
-    Paragraph warning = new Paragraph(firstFactor
-        ? "Your authenticator app is set up. Before you finish, save these recovery codes."
-        : "These codes are shown only once. Each code works one time. Download or copy them and keep "
-            + "them somewhere safe — anyone with a code can sign in.");
+    Paragraph warning = new Paragraph(warningFor(reason, enrolment));
 
     Div body = new Div(warning);
-    if (firstFactor) {
+    if (reason != Reason.REGENERATED) {
+      // A marker rather than a sentence: the warning paragraph already says it in words, and this is
+      // what someone skimming the sheet will actually see. Amber, not red — the red is reserved for the
+      // consequence below, which is the part that matters.
+      Span marker = new Span("Only shown once");
+      marker.addClassName("mfa-recovery-marker");
+      warning.getElement().insertChild(0, marker.getElement());
+
       Paragraph lockout = new Paragraph(firstFactorLockoutWarning());
       lockout.addClassName("mfa-recovery-lockout");
       body.add(lockout);
@@ -136,7 +147,7 @@ public class RecoveryCodesDialog extends Div {
     copyStatus.addClassName("mfa-recovery-feedback");
     copyStatus.getElement().setAttribute("role", "status");
     copyStatus.getElement().setAttribute("aria-live", "polite");
-    actions.add(copyAction(codesAsText(codeSet, accountEmail), copyStatus),
+    actions.add(copyAction(codesAsText(codeSet, accountEmail), copyStatus, reason),
         downloadAction(codeSet, accountEmail), copyStatus);
 
     body.add(account, grid, actions);
@@ -146,8 +157,7 @@ public class RecoveryCodesDialog extends Div {
     // The first-factor sheet has no way out but the acknowledgement. Whether the user copied the
     // codes is not something the application can verify, so the only honest exit is "I have saved
     // them" — and offering a cancel would let the one guaranteed moment pass silently.
-    DialogFooter.withConfirmOnly(dialog,
-        firstFactor ? "I have saved my recovery codes" : "I have saved them");
+    DialogFooter.withConfirmOnly(dialog, confirmLabel(reason));
     dialog.registerConfirmAction(() -> {
       acknowledged = true;
       dialog.close();
@@ -160,13 +170,59 @@ public class RecoveryCodesDialog extends Div {
   }
 
   /**
+   * The opening sentence, chosen from what has actually happened.
+   *
+   * <p>Three flows reach this sheet and they are not in the same state. Saying &ldquo;your app is set
+   * up&rdquo; when the factor is still pending tells the user the important part is done, which is the
+   * belief that makes someone close the tab — and the codes exist nowhere else. So each state gets a
+   * sentence that is true in it.</p>
+   *
+   * @param reason    why the sheet is shown
+   * @param enrolment whether this sheet follows a completed enrolment
+   * @return the sentence to render above the codes
+   */
+  static String warningFor(Reason reason, boolean enrolment) {
+    if (reason == Reason.REGENERATED) {
+      return "These codes are shown only once. Each code works one time. Download or copy them and keep "
+          + "them somewhere safe — anyone with a code can sign in.";
+    }
+    if (!enrolment) {
+      // Registration: nothing is durable yet. Saying so is also the honest explanation for why the
+      // button matters — the account finishes setup when they acknowledge.
+      // The enrolment is already complete at this point (the confirmed factor decided it), so this
+      // sentence must not claim otherwise. What it has to do is make the loss concrete.
+      return "Your account is now protected by your authenticator app. Save these recovery codes before "
+          + "you continue.";
+    }
+    return "Your authenticator app is set up. Before you finish, save these recovery codes.";
+  }
+
+  /**
+   * The acknowledgement button.
+   *
+   * <p>On the sheet that completes the enrolment, the label names the action that finishes setup rather
+   * than merely reporting a fact — it is the last sentence the user reads before the codes disappear.</p>
+   *
+   * @param reason why the sheet is shown
+   * @return the button label
+   */
+  static String confirmLabel(Reason reason) {
+    return switch (reason) {
+      case FIRST_FACTOR -> "I have saved my recovery codes";
+      case REGENERATED -> "I have saved them";
+    };
+  }
+
+  /**
    * The one sentence on the first-factor sheet that decides whether the user keeps the codes.
    *
-   * <p>It has to say three things and no more: losing both means no self-service way in; the helpdesk
-   * can help, but only after verifying identity in person; and there is no e-mail link that skips the
-   * second step. The last part matters because "contact support" alone reads as "they will reset it
-   * by mail", which is exactly the path the milestone forbids (mailbox control must never be the way
-   * past the factor).</p>
+   * <p>Two things and no more: losing both means no self-service way in, and the helpdesk can help
+   * only after verifying identity in person. The second half is what stops "contact support" reading as
+   * "they will reset it by mail", which is the path the milestone forbids.</p>
+   *
+   * <p>A third sentence — "There is no e-mail link that skips the second step" — was removed on review:
+   * it named a mechanism the reader was not considering, and the in-person sentence already closes that
+   * door without inviting the thought. The guarantee is unchanged; only the words are.</p>
    *
    * <p>Tested in {@code RecoveryCodesDialogSpec}: the wording is a security statement, not styling,
    * so it is pinned rather than left to drift.</p>
@@ -175,8 +231,7 @@ public class RecoveryCodesDialog extends Div {
    */
   static String firstFactorLockoutWarning() {
     return "If you lose access to your app and these codes, you cannot sign in by yourself. Your QBiC "
-        + "contact can only help after verifying who you are in person. There is no e-mail link "
-        + "that skips the second step.";
+        + "contact can only help after verifying who you are in person.";
   }
 
   public void open() {
@@ -261,9 +316,12 @@ public class RecoveryCodesDialog extends Div {
    * {@link life.qbic.datamanager.views.general.CopyToClipBoardComponent}: the latter left this action
    * looking used up after one click on a deployment. See the button's class documentation.</p>
    */
-  private static CopyToClipboardButton copyAction(String sheetText, Span copyStatus) {
+  private static CopyToClipboardButton copyAction(String sheetText, Span copyStatus, Reason reason) {
     CopyToClipboardButton copyAll = new CopyToClipboardButton("Copy all codes");
     copyAll.addClassName("mfa-recovery-action");
+    // Kept as an icon-plus-label link, deliberately. An earlier revision promoted it to a filled button
+    // to look more urgent; it competed with the acknowledgement for attention, which is the one action
+    // that must be unmistakable on this sheet.
     copyAll.getElement().setAttribute("title",
         "Copies the codes, the account and the generation time");
     copyAll.addClickListener(event -> {

@@ -70,6 +70,26 @@ public class MfaSessionCompletion {
    * @param pending the pending login being completed; must not be null
    */
   public void complete(MfaPendingLogin pending) {
+    establish(pending);
+    navigate();
+  }
+
+  /**
+   * Establishes the authentication and marks the session as having passed the factor step, <b>without
+   * navigating anywhere</b>.
+   *
+   * <p>Split from {@link #complete} for the registration page, where the recovery-code sheet opens
+   * after the enrolment is already durable: the login must be finished at that point, because
+   * dismissing the sheet is a legitimate outcome and the user must not be left enrolled-but-signed-out.
+   * Only the final redirect waits for the sheet, so the sheet is not torn off the screen by a location
+   * change.</p>
+   *
+   * <p>Everything security-relevant happens here, in the same order as {@code complete} always used;
+   * the split is about <em>when the browser moves</em>, not about when the session is created.</p>
+   *
+   * @param pending the pending login being completed; must not be null
+   */
+  public void establish(MfaPendingLogin pending) {
     requireNonNull(pending, "pending must not be null");
 
     UserDetails user = userDetailsService.loadUserByUsername(pending.email());
@@ -88,7 +108,19 @@ public class MfaSessionCompletion {
     MfaSessionState.store(session, pending.userId(), Instant.now());
     MfaPendingLogin.clear(session);
     log.info("Second factor completed for user %s; session established".formatted(pending.userId()));
+  }
 
+  /**
+   * Sends the browser to where the completed login was originally headed.
+   *
+   * <p>Separated from {@link #establish} so a caller can finish the login and still show something
+   * first. Uses the saved request when there is one: its URL already carries the context path, and the
+   * fallback must be the context root rather than the host root, because this deployment may run under
+   * a prefix and {@code /} would leave it.</p>
+   */
+  public void navigate() {
+    HttpServletRequest request = (HttpServletRequest) VaadinService.getCurrentRequest();
+    HttpServletResponse response = (HttpServletResponse) VaadinService.getCurrentResponse();
     var saved = requestCache.getRequest(request, response);
     String contextPath = request.getContextPath() == null ? "" : request.getContextPath();
     String target = saved == null ? contextPath + "/" : saved.getRedirectUrl();

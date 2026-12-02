@@ -309,6 +309,9 @@ public class TwoFactorEnrolmentMain extends Main implements BeforeEnterObserver 
 
     var codeSet = recoveryCodeService.generate(userId, Instant.now());
     String chosenEmail = accountEmail;
+    // ENROLMENT_SAVED, not FIRST_FACTOR: on this path the factor was committed before the sheet opens
+    // (the settings flow has a session to report a lost sheet into), so "your app is set up" is true
+    // here. The registration path is the one where it is not, and it passes FIRST_FACTOR.
     RecoveryCodesDialog sheet = new RecoveryCodesDialog(codeSet, chosenEmail,
         RecoveryCodesDialog.Reason.FIRST_FACTOR);
     // Recorded before the sheet opens and cleared only by the acknowledgement, so a refresh loses the
