@@ -13,6 +13,7 @@ import life.qbic.identity.application.mfa.MfaLoginGuard;
 import life.qbic.identity.domain.model.mfa.MfaGateDecision;
 import life.qbic.logging.api.Logger;
 import life.qbic.projectmanagement.application.authorization.QbicUserDetails;
+import life.qbic.datamanager.views.login.SecondFactorView;
 import com.vaadin.flow.spring.security.VaadinDefaultRequestCache;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
@@ -128,7 +129,8 @@ public class MfaLoginSuccessHandler implements AuthenticationSuccessHandler {
         forgetAuthentication(request);
         log.info("Login denied for user %s: second-factor grace expired at %s"
             .formatted(principal.getUserId(), expired.graceUntil()));
-        response.sendRedirect(contextPathOf(request) + CHALLENGE_PATH + "?graceExpired");
+        response.sendRedirect(contextPathOf(request) + CHALLENGE_PATH + "?"
+            + SecondFactorView.GRACE_EXPIRED_PARAMETER);
       }
       // NotRequired / GraceGranted / GraceActive: the session may exist. GraceGranted was already
       // persisted by the guard, so the account has a deadline from now on.

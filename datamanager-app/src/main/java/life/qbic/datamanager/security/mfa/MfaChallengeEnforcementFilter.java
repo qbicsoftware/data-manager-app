@@ -10,8 +10,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Optional;
 import life.qbic.identity.application.mfa.MfaLoginGuard;
 import life.qbic.identity.domain.model.mfa.MfaGateDecision;
+import life.qbic.datamanager.views.login.SecondFactorView;
 import life.qbic.logging.api.Logger;
 import life.qbic.projectmanagement.application.authorization.QbicUserDetails;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -81,8 +83,35 @@ public class MfaChallengeEnforcementFilter extends OncePerRequestFilter {
       return;
     }
 
-    if (MfaPendingLogin.from(session).isPresent()) {
+    // A pending login belongs to exactly one account. If the session carries one for somebody else,
+    // it is a leftover from a login this session has since moved past — the visitor chose "Use a
+    // different account" and signed in as somebody new. Acting on it is an identity substitution
+    // (MFA-25): the new account's session would be withdrawn and the challenge would be rendered for
+    // the old one, so a code from the old account's authenticator establishes the OLD account's login
+    // while the visitor believes they are the new one. Nobody who typed B's password must ever end up
+    // in A's session.
+    //
+    // It is dropped rather than remembered, because it cannot be useful any more: the only way this
+    // session re-enters the old login is a fresh password authentication for that account, and the
+    // success handler (or the branch below) starts a new pending login when that happens.
+    //
+    // Only a MATCHING pending login makes the session suspect, which is what keeps AUTH-R-01 intact: a
+    // password that produced a session for the account whose factor is still pending is still
+    // withdrawn here, exactly as before.
+    if (discardPendingLoginOfAnotherAccount(session, userId)) {
+      log.info(("A pending second factor for another account was found while user %s was "
+          + "authenticated; the stale pending login has been discarded and this account is gated on "
+          + "its own merits").formatted(userId));
+    }
+
+    if (MfaPendingLogin.usableFrom(session, Instant.now()).isPresent()) {
       // The password produced an authenticated session even though a factor is pending. Withdraw it.
+      //
+      // "Usable" and not merely "present": an expired pending login is a record of a login that was
+      // abandoned, and it may not keep answering for this session. {@code SecondFactorView} has always
+      // refused an expired one (it uses usableFrom), so reading {@code from()} here made the filter
+      // stricter than the page it protects: a session could be withdrawn and redirected to a challenge
+      // that then refused to render, with no way forward except a full logout.
       log.warn(("An authenticated session existed while a second factor was pending (user %s); "
           + "the authentication has been withdrawn and the challenge is required")
           .formatted(userId));
@@ -111,7 +140,8 @@ public class MfaChallengeEnforcementFilter extends OncePerRequestFilter {
             .formatted(userId, expired.graceUntil()));
         withdraw(session);
         response.sendRedirect(
-            contextPathOf(request) + MfaLoginSuccessHandler.CHALLENGE_PATH + "?graceExpired");
+            contextPathOf(request) + MfaLoginSuccessHandler.CHALLENGE_PATH + "?"
+                + SecondFactorView.GRACE_EXPIRED_PARAMETER);
       }
       // NotRequired / GraceGranted / GraceActive: this account may use the session. GraceGranted was
       // already persisted by the guard, so it has a deadline from now on.
@@ -120,6 +150,28 @@ public class MfaChallengeEnforcementFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
       }
     }
+  }
+
+  /**
+   * Drops a pending login that names a different account than the authenticated one.
+   *
+   * <p>Deliberately age-blind, unlike the withdrawal check below. A record that names another account
+   * is not "this session's login, possibly stale" — it describes somebody else and cannot become
+   * relevant again, so it is removed whether or not it has expired. The withdrawal check is the other
+   * way round: the session's <em>own</em> pending login only justifies withdrawing it while that login
+   * is still completable.</p>
+   *
+   * @param session the current session
+   * @param userId  the account the session is currently authenticated as
+   * @return {@code true} when a pending login for another account was discarded
+   */
+  private static boolean discardPendingLoginOfAnotherAccount(HttpSession session, String userId) {
+    Optional<MfaPendingLogin> pending = MfaPendingLogin.from(session);
+    if (pending.isEmpty() || userId.equals(pending.get().userId())) {
+      return false;
+    }
+    MfaPendingLogin.clear(session);
+    return true;
   }
 
   /**

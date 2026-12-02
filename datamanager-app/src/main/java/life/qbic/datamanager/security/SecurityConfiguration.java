@@ -232,14 +232,115 @@ public class SecurityConfiguration {
     http.addFilterBefore(new MfaChallengeEnforcementFilter(mfaLoginGuard),
         UsernamePasswordAuthenticationFilter.class);
 
-    http.with(vaadin(), vaadin -> vaadin
-        .loginView(LoginLayout.class, contextPath + "/login?logout=true"));
-
-    // The second factor: after the password is accepted, this handler decides whether a session may
-    // exist at all. Configured AFTER the Vaadin configurer so it is the last word on the success
-    // handler; a password-only session must never be established (AUTH-R-01).
-    http.formLogin(form -> form.successHandler(mfaLoginSuccessHandler));
+    // The login view and the second factor are attached by ONE method, which a spec drives verbatim.
+    // Splitting them back into separate statements here is exactly how this stopped working the first
+    // time: the handler was assigned in a form that looked correct and was overwritten during build().
+    configureLoginChain(http,
+        loginView -> loginView.with(vaadin(), vaadin -> vaadin
+            .loginView(LoginLayout.class, contextPath + "/login?logout=true")),
+        mfaLoginSuccessHandler);
     return http.build();
+  }
+
+  /**
+   * The one place the second factor is attached to the chain, so a spec can assert the real thing.
+   *
+   * <p>Extracted from {@link #vaadinSecurityFilterChain(HttpSecurity)} for a specific reason: a spec
+   * that called {@link #installSecondFactorHandler} itself would keep passing if the production chain
+   * stopped calling it. That is the failure mode this whole ticket is about — a control that exists,
+   * is tested, and is not wired in. The spec calls this method, and this method is what the bean uses.</p>
+   *
+   * <p>Takes the login-view configurer as a parameter so a spec can substitute a stand-in and drive
+   * this exact sequence, including the ordering that matters. Without that parameter a spec would
+   * have to re-implement the order, and would keep passing while production got it wrong.</p>
+   *
+   * @param http                the security builder
+   * @param loginViewConfigurer applies the login view; must run before the second factor, because its
+   *                            {@code init()} is what overwrites the form-login success handler
+   * @param mfaHandler          the second-factor success handler
+   * @since 1.0.0
+   */
+  static void configureLoginChain(HttpSecurity http,
+      java.util.function.Consumer<HttpSecurity> loginViewConfigurer,
+      MfaLoginSuccessHandler mfaHandler) {
+    requireNonNull(http, "http must not be null");
+    requireNonNull(loginViewConfigurer, "loginViewConfigurer must not be null");
+
+    // First, deliberately: this is the configurer whose init() overwrites the form-login success
+    // handler. Appending the second factor afterwards is what makes its assignment the last one.
+    loginViewConfigurer.accept(http);
+
+    installSecondFactorHandler(http, mfaHandler);
+  }
+
+  /**
+   * <b>Installs the second-factor success handler so that it survives the framework configurers.</b>
+   *
+   * <h3>Why this is a configurer and not a {@code formLogin} call</h3>
+   * <p>It used to be a plain {@code http.formLogin(form -> form.successHandler(...))} placed after
+   * {@code with(vaadin(), ...)}, with a comment claiming that ordering made it "the last word on the
+   * success handler". <b>It did not, and the consequence was a shipped identity substitution
+   * (MFA-25).</b></p>
+   *
+   * <p>Spring records configurers in a {@link java.util.LinkedHashMap} and runs their {@code init()}
+   * at {@code build()} — long after the lambda body that registered them finished. {@code
+   * VaadinSecurityConfigurer.init()} then applies {@code formLogin(...)} and sets a success handler of
+   * its own, overwriting the application's. {@code FormLoginConfigurer.configure()} later hands that
+   * handler to {@code UsernamePasswordAuthenticationFilter}, so the application's handler was never
+   * called in production. Every spec of that handler still passed, because they invoke
+   * {@link MfaLoginSuccessHandler#onAuthenticationSuccess} directly.</p>
+   *
+   * <p>With the handler dead, nothing cleared a stale {@code MfaPendingLogin} on a fresh password
+   * success: sign in as A, abandon the challenge, sign in as B, and the next request was withdrawn and
+   * sent to A's challenge, where A's code completed A's login. Nothing wrote the session marker on the
+   * allow path either, so the enforcement filter re-asked the gate on every request.</p>
+   *
+   * <p>A configurer appended after the framework's runs in a later {@code init()} and therefore
+   * assigns the handler last. Registration order alone can never achieve that, whatever it looks like
+   * at the call site.</p>
+   *
+   * <p><b>The filter still enforces the property on its own</b> (M4-1): the handler is the intended
+   * place to withhold the authentication, but the rule holds at the request boundary even if a future
+   * configurer replaces this handler again. {@code MfaSuccessHandlerWiringSpec} asserts the wiring,
+   * {@code MfaAccountSwitchEnforcementSpec} asserts the behaviour without it.</p>
+   *
+   * @param http    the security builder being configured
+   * @param handler the second-factor success handler to install
+   * @since 1.0.0
+   */
+  static void installSecondFactorHandler(HttpSecurity http, MfaLoginSuccessHandler handler) {
+    requireNonNull(http, "http must not be null");
+    requireNonNull(handler, "handler must not be null");
+    http.with(new MfaLoginConfigurer(handler), configurer -> {
+    });
+  }
+
+  /**
+   * Applies the form-login success handler after every other configurer had its turn.
+   *
+   * <p>A configurer rather than direct configuration for the ordering reason documented on
+   * {@link #installSecondFactorHandler}. It deliberately touches nothing else about form login: the
+   * login page, the failure URL and the request cache stay the framework's, so this cannot drift from
+   * what the rest of the configuration expects.</p>
+   */
+  static final class MfaLoginConfigurer
+      extends org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer<MfaLoginConfigurer, HttpSecurity> {
+
+    private final MfaLoginSuccessHandler handler;
+
+    MfaLoginConfigurer(MfaLoginSuccessHandler handler) {
+      this.handler = requireNonNull(handler, "handler must not be null");
+    }
+
+    @Override
+    public void init(HttpSecurity http) {
+      // init(), not configure(): FormLoginConfigurer stores the handler during its own init(), and
+      // AbstractAuthenticationFilterConfigurer.configure() pushes the stored handler onto the filter.
+      // Configurer init() runs in registration order, so a configurer appended after the framework's
+      // overwrites the handler it set. Assigning from configure() would be too late for the same
+      // reason the old formLogin(...) call was: the value is read before configure() runs.
+      http.formLogin(form -> form.successHandler(handler));
+    }
   }
 
   /**
