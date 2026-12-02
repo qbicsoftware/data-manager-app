@@ -81,6 +81,17 @@ mockup_export_environment() {
   QBIC_MAIL_VERIFY_CONNECTION_ON_STARTUP=false
   LOGS="$WORK/logs"
   LOG_MAX_HISTORY=1
+  # A context path, when one is asked for explicitly.
+  #
+  # This is a mock-up opt-in, not a default: production instances are served under a prefix
+  # (DM_SERVICE_CONTEXT_PATH), and a launcher that could never reproduce one made a whole class of
+  # fault invisible here. Measured before this line existed: DM_MOCKUP_CONTEXT_PATH=/qbic was
+  # silently dropped, the app logged "context path '/'", and the landing page's hardcoded
+  # Anchor("/login") therefore looked correct while the deployed application would have served the
+  # sign-in link at the host root -- a 404 under a context prefix.
+  if [ -n "${DM_MOCKUP_CONTEXT_PATH:-}" ]; then
+    DM_SERVICE_CONTEXT_PATH="$DM_MOCKUP_CONTEXT_PATH"
+  fi
   # The local feed server, and a refresh interval in seconds: a rehearsal is not an hour long.
   NEWS_FEED_URL="${NEWS_FEED_URL_VALUE:-http://127.0.0.1:48099/index.json}"
   NEWS_REFRESH_INTERVAL="${NEWS_REFRESH_INTERVAL:-30s}"
