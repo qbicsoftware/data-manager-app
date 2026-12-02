@@ -47,6 +47,7 @@ For the migration documentation structure, see [`README.md`](README.md).
 |---|---|---|---|
 | 1 | [`mfa-second-factor.sql`](../../sql/migrations/drafts/mfa-second-factor.sql) | Create `user_second_factor`, `user_recovery_code` and `user_mfa_grace` for the self-governed second factor (MILESTONE-MFA M2-1). No existing table is altered | Medium — three additive tables; destructive to roll back once factors exist |
 | 2 | [`add-second-factor-accepted-step.sql`](../../sql/migrations/add-second-factor-accepted-step.sql) | Add `user_second_factor.lastAcceptedStep` for TOTP replay protection (MFA-20). **Required for any instance that already ran script 1** — that script is initial-install only and will not add the column to an existing table | Low — one nullable column, no row touched, idempotent, reversible |
+| 3 | [`mfa-audit-event.sql`](../../sql/migrations/drafts/mfa-audit-event.sql) | Create `mfa_audit_event`: the append-only, queryable audit trail for the second-factor lifecycle that AUTH-R-04 asks for — enrolment, factor use, recovery use and re-enrolment link issuance, including refusals (MILESTONE-MFA M5-5) | Low — one additive, empty table; no existing table altered. **Retention is an operator decision that must be taken before the first row is written** |
 
 
 Each row links to its incremental script. The sections below expand each entry
@@ -64,18 +65,22 @@ beyond optionally tuning `qbic.auth-throttle.second-factor.*`; the defaults are 
 
 ## Migration 1 — second-factor storage and the enforcement grace window
 
-> **Status: staging/test only.** The DDL is in `sql/migrations/drafts/` on purpose — it is runnable
-> and reviewable, but **not approved for production until the AGENTS.md §12 sign-off is recorded**
-> (tracked on the MFA slice PR). Nothing in the running application reads these tables until the login
-> challenge (M4) ships, so applying it early is harmless: no behaviour changes, no downtime, no
-> existing table touched.
+> **Status: in `epic/mfa`, not released.** The DDL is in `sql/migrations/drafts/` on purpose — it is
+> runnable and reviewable, but **not approved for production until the AGENTS.md §12 sign-off is
+> recorded** (tracked on the MFA slice PR).
+>
+> **These tables are also in `sql/complete-schema.sql`.** That is not optional here: `ddl-auto` is
+> `none`, so Hibernate never creates them, and `complete-schema.sql` is the only path a fresh install
+> has. Keeping them only in the incremental script would let a new deployment boot with the login path
+> querying a table that does not exist — a failure at first sign-in rather than at startup.
+> `ConfigurationTemplateSpec` now fails the build if either path loses one of the four tables.
 
 | Field | Value |
 |---|---|
 | **Story** | [MILESTONE-MFA](https://github.com/qbicsoftware/data-manager-app/milestone/1) — M2-1 |
 | **Feature** | [FEAT-MFA-ENRL](https://github.com/qbicsoftware/data-manager-app/milestone/1) |
 | **ADRs** | [ADR 0011](../adr/0011-mfa-authentication-authority.md) |
-| **Scope** | Three new tables: `user_second_factor`, `user_recovery_code`, `user_mfa_grace` |
+| **Scope** | Three new tables: `user_second_factor`, `user_recovery_code`, `user_mfa_grace` (the audit table of Migration 3 completes the set) |
 | **Script** | `sql/migrations/drafts/mfa-second-factor.sql` |
 | **Target datasource** | `data_management` |
 
@@ -329,6 +334,120 @@ roll back with a populated table, copy `user_second_factor` first.
 - **Rotation:** rotating the second-factor AES key makes every TOTP factor undecryptable (users fall
   back to recovery codes or admin re-enrolment); rotating `RECOVERY_CODE_PEPPER` invalidates every
   outstanding recovery code. Plan both as user-visible events, not background maintenance.
+
+---
+
+## Migration 3 — the second-factor audit trail (AUTH-R-04)
+
+> **Status: staging/test only.** Like script 1, the DDL is in `sql/migrations/drafts/` on purpose and is
+> **not approved for production until the AGENTS.md §12 sign-off is recorded**. It is additive and
+> creates an empty table, so applying it early changes no behaviour.
+
+| Field | Value |
+|---|---|
+| **Story** | MILESTONE-MFA M5-5 (audit log entries: enrolment, factor use, recovery use, admin re-enrolment) |
+| **Feature** | [FEAT-MFA-ENRL](https://github.com/qbicsoftware/data-manager-app/milestone/1) |
+| **ADRs** | [ADR 0011](../adr/0011-mfa-authentication-authority.md) — which names "an audit-event contract for AUTH-R-04" as an outstanding item |
+| **Scope** | One new table: `mfa_audit_event` |
+| **Script** | `sql/migrations/drafts/mfa-audit-event.sql` |
+| **Target datasource** | `data_management` |
+
+### Why a table, when the factor tables already keep timestamps
+
+`user_second_factor` is append-only with `createdAt`/`disabledAt`, and `user_recovery_code` keeps
+`usedAt`/`invalidatedAt`, so **what existed and when** was already answerable. What those columns
+cannot answer is **who did it** — and for the question an auditor actually asks ("was this
+authenticator added by the account owner, or by somebody who had the password?"), that is the whole
+question. There is also no history of *use*: `lastUsedAt` holds only the latest.
+
+### What is recorded
+
+| `event` | Written when | `factorId` |
+|---|---|---|
+| `factor_enrolled` | a code confirmed an enrolment | the new factor |
+| `factor_removed` | a factor was soft-deleted | the removed factor |
+| `factor_used` | a code was presented at the challenge — **succeeded and rejected** | the matched factor, or NULL on rejection |
+| `recovery_codes_generated` | a set was issued on enrolment or regeneration | NULL |
+| `recovery_code_redeemed` | a single-use code was presented — **succeeded and rejected** | NULL |
+| `reenrolment_link_issued` | a one-time setup link was mailed | NULL |
+
+**Refusals are recorded deliberately.** A table of successes is a log of what already worked; a burst
+of `recovery_code_redeemed`/`rejected` against one account is a guess attempt, and that is the half
+with signal. The throttle is a live control, not evidence — neither replaces the other.
+
+**No secrets, ever.** No code, seed, ciphertext, recovery code or provisioning URI is written. The
+round-2 review confirmed the application logs carry no credentials (MFA-97); a queryable,
+administrator-readable table must not lose that property. A `factorId` and an event type identify an
+action sufficiently.
+
+### Pre-flight
+
+```sql
+-- Expected: 0 (the table does not exist yet).
+SELECT COUNT(*) AS existing FROM information_schema.tables
+ WHERE table_schema = DATABASE() AND table_name = 'mfa_audit_event';
+```
+
+No FK pre-flight is needed: this table deliberately has **no foreign key** to `users`, so it does not
+depend on the parent's charset or collation (unlike scripts 1 and 2, which must align to `users.id`).
+
+### Apply
+
+```bash
+mysql -u <user> -h <host> -P <port> data_management \
+    < sql/migrations/drafts/mfa-audit-event.sql
+```
+
+Idempotent (`CREATE TABLE IF NOT EXISTS`). Order relative to scripts 1–2 does not matter.
+
+### Verify
+
+```sql
+-- 1. The table exists, with the expected collation.
+SELECT table_name, table_collation FROM information_schema.tables
+ WHERE table_schema = DATABASE() AND table_name = 'mfa_audit_event';
+-- Expected: 1 row, utf8mb4_unicode_ci
+
+-- 2. It has no foreign key, on purpose (expected: 0 rows).
+SELECT constraint_name FROM information_schema.key_column_usage
+ WHERE table_schema = DATABASE() AND table_name = 'mfa_audit_event'
+   AND referenced_table_name IS NOT NULL;
+
+-- 3. After one login with a factor, rows appear and carry no secret.
+SELECT userId, actorId, event, outcome, factorId, origin, occurredAt
+  FROM mfa_audit_event ORDER BY id DESC LIMIT 20;
+-- Expected: factor_used/succeeded; `origin` NULL where the deployment resolves no client origin.
+```
+
+### Rollback
+
+```sql
+DROP TABLE IF EXISTS `mfa_audit_event`;
+```
+
+**This deletes the audit trail.** Unlike the other tables here, the rows are not reconstructable from
+anything else — export first if the rollback is not a throwaway-instance reset. The application absorbs
+a missing table (see *Operator notes*), so a rollback will not break logins; it will silently stop
+recording, with an `ERROR` line per attempt in the application log.
+
+### Operator notes
+
+- **A write failure never fails the login.** The recorder (`MfaAuditTrail`) catches and logs its own
+  errors, so an unavailable or full table cannot lock users out. That is a deliberate trade: an audit
+  gap is possible, and it announces itself as `Second-factor audit event … could not be recorded; the
+  action itself was not affected. This is an audit gap.` A missing or reduced trail is therefore visible
+  in the log even though it is invisible to users.
+- **Decide retention before the first row is written.** The application never deletes from this table
+  and there is no sweeper. Without a stated period the table grows unbounded; deleting rows later is a
+  decision to lose evidence. Capture an export before any cleanup.
+- **Append-only in the application.** There is no update or delete path in the code, and the adapter can
+  only `persist`. A row is never rewritten. Correcting a row by hand means editing evidence.
+- **`actorId` equals `userId` for every event today.** There is no administrative re-enrolment in the
+  product — a mailbox must not override an existing factor. The column exists so that an admin path, if
+  one is ever added, writes distinguishable rows without a schema change.
+- **`origin` is coarse and nullable.** It carries the client origin/network group already resolved for
+  throttling (e.g. `203.0.113.0/24`), not an address. NULL means the deployment cannot supply one — it
+  does not mean "the same machine".
 
 ---
 

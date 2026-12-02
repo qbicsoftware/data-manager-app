@@ -340,9 +340,11 @@ DEALLOCATE PREPARE stmt;
 -- Promotion checklist (complete before the release cut)
 -- =============================================================================
 -- 1. [ ] Record AGENTS.md §12 sign-off for the three new tables in the PR description.
--- 2. [ ] Add the three CREATE TABLE blocks to `sql/complete-schema.sql`, so a fresh install
---     matches an upgraded one. (There the FK can be inline: `users` is created in the same
---     script with a pinned collation.)
+-- 2. [x] Add the three CREATE TABLE blocks to `sql/complete-schema.sql`, so a fresh install
+--     matches an upgraded one. Done, with the FKs inline (`users` is created in the same
+--     script with a pinned collation). Why it matters here more than usual: `ddl-auto` is
+--     `none`, so this file is the ONLY path a fresh install has to these tables.
+--     Guarded by ConfigurationTemplateSpec.
 -- 3. [ ] Add the row to the summary table in `sql/migrations/README.md` and to
 --     `docs/migrations/NEXT.md` with pre-flight / apply / verify / rollback.
 -- 4. [ ] Provision `second-factor-master-key` in the PKCS12 vault on every node before the
