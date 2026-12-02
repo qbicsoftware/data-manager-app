@@ -22,7 +22,7 @@ functionality · **S4** user-facing defect · **S5** decide, may not need code.
 | Mandatory enrolment could be ignored by a new account (MFA-62, round 2) | S5 | **fixed** — `grace-cutoff` is now mandatory under REQUIRED, so a registrant gets no window; see §7 |
 | Enrolment banner survives enrolment until a manual reload (MFA-98, round 2) | S4 | **fixed** — the banner re-decided once per session, not per navigation; see §6 |
 | Enrolment page calls itself a sign-in step (MFA-99, round 2) | S4 | **fixed** — copy now says "complete your registration"; see §6 |
-| Enrolment stands without the recovery codes (MFA-100, round 2) | S1 | **fixed** — the factor and the codes are written only on acknowledgement; see §1 |
+| Enrolment stands without the recovery codes (MFA-100, round 2) | S1 | **by design** — the confirmed factor completes enrolment; the sheet is advisory. See §1 |
 | Enrolment dialog hierarchy / cutoff | S4 | **fixed** — `da8664e5e`, `9ae1deb75` (reported live) |
 | Recovery codes re-issued on every enrolment | S3 | **fixed** — `60d0956ed` (reported live) |
 | Deep-link return after login (MFA-80) | S5 | **out of scope** — general feature request, not this epic |
@@ -39,40 +39,33 @@ sheet was not saved. If that notice is ever removed, this becomes the original b
 
 ---
 
-## 1. Security: enrolment completed before the break-glass codes existed
+## 1. Enrolment completes on the factor, not on the code sheet (MFA-100)
 
-### S1 — A refresh at the recovery-code sheet left the enrolment standing — **fixed** (MFA-100, round 2)
+**Decided policy, recorded here because the code passed through three shapes.**
 
-- **Symptom, reported by the product owner:** at registration, confirming a code shows the recovery-code
-  sheet. Refreshing or navigating away at that point leaves the enrolment in place, though the codes
-  were never acknowledged.
-- **Cause:** the durable writes happened before the sheet opened —
+- **Reported:** at registration, confirming a code shows the recovery-code sheet. Refreshing or
+  navigating away at that point left the enrolment in place, though the codes were never seen.
+- **Original cause:** the durable writes happened before the sheet opened —
   `TotpEnrolmentService.confirm` created the factor, `RecoveryCodeService.generate` stored all ten code
   hashes, and only then did the dialog appear. A refresh lost the sheet and nothing else.
-- **Second defect found in the same place:** a pending login is usable for five minutes and the page
-  rendered unconditionally, so a reload re-offered the form and confirming again created a **second
-  factor** on an account that already had one.
-- **Fix:** defer both writes. `verify` proves the code without persisting; `preview` generates the codes
-  without storing; `store` + `confirm` run together on acknowledgement. `generate()` is now
-  `preview()` + `store()`, so one code path writes a recovery set. The page refuses to render for an
-  account that already has an active factor.
-- **After a refresh the account has no factor and no codes** — a state the login path already handles
-  (`EnrolmentDue`), repeatable by the user.
-- **Asymmetric on purpose:** the registration page has no session to report into, so an abandoned sheet
-  means "not enrolled, try again". The settings page has a session, keeps the factor, and shows the
-  existing "codes were not saved" notice (MFA-91).
-- **Activation:** `User.activateAfterSecondFactorEnrolment` publishes `UserActivated` without
-  re-publishing `UserEmailConfirmed`, so confirmation listeners do not run twice.
-- **Residue:** the code is verified twice (once to show the sheet, once on acknowledgement) because it
-  is not held in session state between the steps. A code expiring while the sheet is open is rejected on
-  acknowledgement.
-- **Follow-up on the copy (same ticket, reported from the screenshot):** the sheet opened with "Your
-  authenticator app is set up", which became false on this path once the writes moved behind the
-  acknowledgement. Three flows reach the sheet in two different states, so the sentence is now chosen
-  from the flow: the registration sheet says the account is set up *when the codes are confirmed*, and
-  its button reads "I have saved my recovery codes — finish setup". The settings sheet keeps the
-  original sentence, where the factor really is stored. Pinned by
-  `RecoverySheetCopyStatesTheTruthSpec`.
+- **Second defect, a real bug, fixed:** a pending login is usable for five minutes and the page rendered
+  unconditionally, so a reload re-offered the form and confirming again created a **second factor** on an
+  account that already had one. `beforeEnter` now completes the login for an already-enrolled account.
+- **Interim shape (superseded):** both writes were deferred until the sheet was acknowledged, so a
+  refresh left nothing behind. Safe, but it made dismissing a sheet *destructive*, and the sheet cannot
+  be made un-dismissable without trapping someone with no printer to hand.
+- **Decision:** **confirming the second factor is the enrolment.** The sheet is advisory. Navigating
+  away leaves the account enrolled and signed in. The deferral helpers (`verify`, `preview`, `store`)
+  were removed with it; `confirm` and `generate` do their own work again.
+- **Compensating change:** the sheet was made urgent rather than mandatory — an "Only shown once"
+  marker and a promoted copy action. The lockout consequence is unchanged. The sentence "There is no
+  e-mail link that skips the second step" was removed on review: it named a mechanism the reader was
+  not considering, and the in-person requirement already closes that door.
+- **Accepted cost:** an enrolled account may hold codes nobody has seen. The recovery route is
+  regeneration from the settings page, which requires being signed in — which the sheet no longer blocks.
+- **Correction:** an earlier version of this note claimed the account is activated by a new
+  `activateAfterSecondFactorEnrolment` method. That was wrong: the confirm link already activates the
+  account, so the method was dead code. It has been removed.
 - **Status:** awaiting re-test on a build containing the change.
 
 ---
