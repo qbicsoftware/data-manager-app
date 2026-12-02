@@ -28,6 +28,7 @@ functionality · **S4** user-facing defect · **S5** decide, may not need code.
 | Deep-link return after login (MFA-80) | S5 | **out of scope** — general feature request, not this epic |
 | Registration broken / confirmed account cannot log in (MFA-74, MFA-75) | S3 | **not a defect** — test-server configuration |
 | Invalid samples reported as registered (MFA-83) | S3 | **not in scope** — pre-existing, unrelated to MFA. Reviewer to file a separate issue |
+| No durable audit trail for factor use (MFA-96, AUTH-R-04) | S1 | **implemented** — append-only `mfa_audit_event`; retention still an operator decision |
 
 Also reported live and fixed: the blocked challenge re-rendering a usable form after a refresh
 (`de75374c4`), and one account's block disabling the challenge for the next account
@@ -177,6 +178,37 @@ sheet was not saved. If that notice is ever removed, this becomes the original b
 - **Symptom:** confirmation link arrives and clicks through, login with the confirmed account fails.
 
 ## 5. Functional defects
+
+### S1 — The second-factor lifecycle had no durable audit trail — **implemented** (MFA-96, AUTH-R-04)
+
+- **Reported:** no durable audit events for factor use, recovery or administrative actions. Application
+  logs exist, but they are not a queryable audit trail — and they are not being treated as one. A log
+  line cannot answer "who enrolled a factor on this account, and when" months later: it is not queryable
+  by account, it is rotated away, and it says nothing about refusals.
+- **Storage:** append-only `mfa_audit_event`. Six events — `factor_enrolled`, `factor_removed`,
+  `factor_used`, `recovery_codes_generated`, `recovery_code_redeemed`, `reenrolment_link_issued` — with an
+  explicit `succeeded`/`rejected` outcome.
+- **Refusals are recorded.** A burst of rejections is the signal worth having; a trail with only successes
+  cannot show one.
+- **No foreign key to `users`.** Evidence has to outlive the account it describes, and a cascade would let
+  a user deletion erase the record of what was done. `userId` is the identifier as it stood.
+- **Recording never fails the caller.** `MfaAuditTrail` catches every `RuntimeException` in one place and
+  logs an explicit audit gap, so a broken audit table degrades to "no record" rather than "cannot sign in".
+- **No secret is written.** A factor id and an event type identify the action; recovery-code events record
+  the count, never the codes.
+- **Stated, not solved — read before sign-off:**
+  1. **Retention is an operator decision and is required before the first row is written.** Without it the
+     table is either unbounded growth or an accidental deletion of evidence, and neither is discoverable
+     later.
+  2. **`actorId` is currently vacuous.** It exists for a future administrative re-enrolment path where
+     actor and account differ; today every writer passes the account's own id. Documented honestly in the
+     schema rather than left looking like a working feature.
+- **Where it ships:** `sql/migrations/drafts/mfa-audit-event.sql`, also added to `sql/complete-schema.sql`
+  because `ddl-auto` is `none` and that is the only path a fresh install has. Not production-approved until
+  the AGENTS.md §12 sign-off is recorded.
+- **Tests:** `MfaAuditTrailSpec`, `MfaAuditWiringSpec` (all eight call sites across five services), and
+  `MfaPersistenceSpec` extended to 16 cases against the real draft schema.
+- **Status:** awaiting re-test on a build containing the change.
 
 ### S3 — Invalid samples reported as successfully registered — **out of scope; needs a separate ticket**
 

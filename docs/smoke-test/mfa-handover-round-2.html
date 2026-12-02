@@ -366,6 +366,21 @@
             <td class="comment">
               <p><span class="pill high">High</span> No durable audit events are recorded for factor use, recovery, or administrative actions. Application logs exist, but there is no queryable audit trail that satisfies AUTH-R-04.</p>
               <p><b>Next:</b> agree the required event set and storage before sign-off. Do not treat log lines as the audit trail unless that decision is explicitly documented.</p>
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-02 &middot; awaiting re-test</span>
+                <p><b>Confirmed: log lines are not an audit trail, and they are not being treated as one.</b> A log line cannot answer &ldquo;who enrolled a factor on this account, and when&rdquo; months later: it is not queryable by account, it is rotated away, and it says nothing about refusals. A table can answer all three.</p>
+                <p><b>Storage:</b> a new append-only table, <code>mfa_audit_event</code>, with six recorded events &mdash; <code>factor_enrolled</code>, <code>factor_removed</code>, <code>factor_used</code>, <code>recovery_codes_generated</code>, <code>recovery_code_redeemed</code>, <code>reenrolment_link_issued</code> &mdash; plus an explicit <code>succeeded</code>/<code>rejected</code> outcome.</p>
+                <p><b>Refusals are recorded, not only successes.</b> A burst of rejections is the signal worth having, and a trail that shows only successful attempts cannot show one. That is the difference between an audit trail and a change log.</p>
+                <p><b>No foreign key to <code>users</code>, deliberately.</b> Evidence has to outlive the account it describes, and <code>ON DELETE CASCADE</code> would let a user deletion erase the record of what was done. <code>userId</code> is the identifier as it stood at the time. For the same reason the table is append-only in the repository: there is an <code>append</code> and no update or delete.</p>
+                <p><b>Recording never fails the caller.</b> <code>MfaAuditTrail</code> catches every runtime exception in exactly one place and logs an explicit audit-gap message, so a broken audit table degrades to &ldquo;no record&rdquo; rather than &ldquo;cannot sign in&rdquo;. A security control that turns into a lockout when its own storage wobbles is a worse failure than the gap it was recording.</p>
+                <p><b>No secret is ever written.</b> A factor id and an event type identify the action; the trail is read by administrators, and it holds nothing that could be replayed. The recovery-code events record the count, never the codes.</p>
+                <p><b>Two things are stated rather than solved, and should be read before sign-off:</b></p>
+                <p>1. <b>Retention is still an operator decision, and it is required before the first row is written.</b> An audit table with no stated retention becomes either unbounded growth or an accidental deletion of evidence, and neither is discoverable later. It is listed as an open item in the migration's promotion checklist and in its operator notes.<br>
+                2. <b>The <code>actorId</code> column is currently vacuous.</b> It exists for a future administrative re-enrolment path, where the actor and the account differ. Today every writer passes the account's own id, so the column carries no information. That is documented honestly in the schema rather than left to look like a working feature.</p>
+                <p><b>Where it ships:</b> the DDL is in <code>sql/migrations/drafts/mfa-audit-event.sql</code> and is also in <code>sql/complete-schema.sql</code>, because <code>ddl-auto</code> is <code>none</code> and that file is the only path a fresh install has. It stays in <code>drafts/</code> with the still-unpromoted second-factor migration, and it is <b>not approved for production until the AGENTS.md &sect;12 sign-off is recorded</b>.</p>
+                <p><b>Tests:</b> <code>MfaAuditTrailSpec</code> (the trail, including that a failure is swallowed and reported), <code>MfaAuditWiringSpec</code> (all eight call sites across five services are wired), and <code>MfaPersistenceSpec</code>, extended to 16 cases against the real draft schema &mdash; proving rows land, refusals are stored, and no secret reaches a column.</p>
+                <p><b>Status:</b> awaiting re-test on a build containing the change. Confirm in the database that a login with a factor writes a <code>factor_used</code> row, and that a wrong code writes a <code>rejected</code> row.</p>
+              </div>
             </td>
           </tr>
 
@@ -1302,7 +1317,13 @@
             <td class="code">MFA-96</td>
             <td class="test-cell"><span class="test-name">Factor use, recovery and administrative audit events</span><span class="expected">Expected: required authentication and recovery events are recorded.</span></td>
             <td><span class="pill fail">Failure</span></td>
-            <td class="comment"><span class="pill high">High</span> No audit events are recorded for factor use, recovery, or administrative actions. Application logs exist but are not a durable, queryable audit trail. Agree event set/storage before sign-off (AUTH-R-04).</td>
+            <td class="comment"><span class="pill high">High</span> No audit events are recorded for factor use, recovery, or administrative actions. Application logs exist but are not a durable, queryable audit trail. Agree event set/storage before sign-off (AUTH-R-04).
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-02 &middot; awaiting re-test</span>
+                <p>Implemented as an append-only <code>mfa_audit_event</code> table: six event types, an explicit <code>succeeded</code>/<code>rejected</code> outcome, refusals recorded because a burst of them is the signal, no foreign key to <code>users</code> so evidence outlives the account, and no secret in any column. Recording never fails the caller &mdash; a broken audit table degrades to &ldquo;no record&rdquo;, not to &ldquo;cannot sign in&rdquo;. Retention is still an operator decision and is required before the first row is written; <code>actorId</code> is reserved for a future administrative path and is currently vacuous, both documented rather than glossed.</p>
+                <p>Full reasoning is in the round-2 row above; DDL in <code>sql/migrations/drafts/mfa-audit-event.sql</code>, also added to <code>sql/complete-schema.sql</code> so a fresh install is not missing it.</p>
+              </div>
+            </td>
           </tr>
           <tr>
             <td class="code">MFA-97</td>
@@ -1344,7 +1365,7 @@
     </div>
     <div class="priority">
       <span class="rank">P6</span>
-      <div><h4>Plan the audit trail (MFA-96)</h4><p>Agree the required event set, the storage, and the retention for factor use, recovery, and administrative actions. Do not sign off AUTH-R-04 on log lines alone unless that is the documented decision.</p></div>
+      <div><h4>Plan the audit trail (MFA-96)</h4><p><b>Implemented; only the retention decision is outstanding.</b> The event set and the storage are settled: six events on an append-only <code>mfa_audit_event</code> table, refusals included, no foreign key to <code>users</code>, no secrets. AUTH-R-04 is <em>not</em> being signed off on log lines. <b>What still needs an operator decision before the first row is written:</b> the retention period. Until it is chosen, the table is either unbounded growth or an accidental deletion of evidence, and neither is discoverable afterwards.</p></div>
     </div>
     <div class="priority">
       <span class="rank">P7</span>
