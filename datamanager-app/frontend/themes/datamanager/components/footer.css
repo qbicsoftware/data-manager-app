@@ -24,8 +24,22 @@ of #main-layout (see main.css).
   /* Vertical padding only — the horizontal gutters live in .app-footer-inner so
      the capped region aligns with the --content-shell-max-width shell. */
   padding: var(--lumo-space-l) 0 var(--lumo-space-m);
+  /*
+   * No background, one hairline.
+   *
+   * The footer used to paint --lumo-contrast-5pct, a blue-grey that resolves to #f4f5f7. On a white
+   * page that reads as a distinct band, which was the intent. On the auth pages, whose page tint is
+   * #f4f6f9, it produced two near-identical greys meeting at a seam -- 1.002:1 between them, so the
+   * boundary looked like a rendering error rather than a deliberate edge. Neither fine nor wrong:
+   * just two surfaces that were never chosen together.
+   *
+   * A hairline says "the page ends here" without asserting a colour that has to match whatever
+   * surface is above it. That is true on white (the landing page) and on the tint (the auth pages),
+   * so the footer needs no per-page variant.
+   *
+   * The border is kept, and it is the ONLY edge: the tint above it, the page background below.
+   */
   border-top: 1px solid var(--lumo-contrast-10pct);
-  background-color: var(--lumo-contrast-5pct);
   font-size: var(--lumo-font-size-s);
 }
 

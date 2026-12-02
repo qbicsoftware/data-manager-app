@@ -26,6 +26,8 @@ import life.qbic.datamanager.news.NewsPost;
 import life.qbic.datamanager.news.NewsService;
 import life.qbic.datamanager.views.AppRoutes;
 import life.qbic.datamanager.views.AppRoutes.ProjectRoutes;
+import life.qbic.datamanager.views.login.LoginLayout;
+import life.qbic.datamanager.views.register.UserRegistrationMain;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -93,10 +95,24 @@ public class LandingPage extends AbstractNewsView implements BeforeEnterObserver
 
     Div actions = new Div();
     actions.addClassName("dm-landing-actions");
-    Anchor login = new Anchor("/login", "Log in");
+    /*
+     * RouterLink, not Anchor with a path literal.
+     *
+     * These were `new Anchor("/login", "Log in")` and `new Anchor("/registration", ...)`. A
+     * hardcoded path ignores the deployed context path: server.servlet.context-path is
+     * configurable (DM_SERVICE_CONTEXT_PATH), so an instance served under a context prefix
+     * produced a link to "/login" at the host root -- a 404, or whatever else answers there. It
+     * also cannot be caught by any build, because the string is valid and the page renders.
+     *
+     * A RouterLink resolves its target through the route registry, so Vaadin applies the context
+     * path and the URL mapping rather than each caller repeating them. It also marks the element
+     * with `router-link`, so Flow's client-side router intercepts the click instead of doing a full
+     * page load -- the same distinction that broke entry-to-entry navigation on the news pages.
+     */
+    RouterLink login = new RouterLink("Log in", LoginLayout.class);
     login.addClassName("dm-landing-button");
     login.getElement().setAttribute("data-primary", "true");
-    Anchor register = new Anchor("/registration", "Create an account");
+    RouterLink register = new RouterLink("Register", UserRegistrationMain.class);
     register.addClassName("dm-landing-button");
     actions.add(login, register);
 
@@ -219,6 +235,13 @@ public class LandingPage extends AbstractNewsView implements BeforeEnterObserver
 
   private Component closingSection() {
     Div section = new Div();
+    /*
+     * An id, so the masthead's "Contact" link has somewhere to go.
+     *
+     * Same idiom as the "features" and "news" sections above: a stable id on the section, not on a
+     * child, so the link lands at the start of the block rather than in the middle of it.
+     */
+    section.setId("contact");
     section.addClassName("dm-landing-section");
     section.addClassName("dm-landing-closing");
     Div body = new Div();

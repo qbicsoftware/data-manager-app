@@ -83,6 +83,9 @@ public class ConfirmEmailMain extends Main implements BeforeEnterObserver {
     // 100%-height grid container.
     addClassName("email-confirmation");
     content.addClassName("email-confirmation-component");
+    /* The surface comes from .card-layout -- the same one the login and registration cards use.
+     * Without it this page keeps its own copy of the card, which is how it drifted. */
+    content.addClassName("card-layout");
     add(content);
   }
 
