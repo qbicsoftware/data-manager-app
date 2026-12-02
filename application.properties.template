@@ -70,6 +70,12 @@ qbic.security.recovery-code.pepper=<CHANGE_ME>
 qbic.security.mfa.mode=OFF
 qbic.security.mfa.grace=PT48H
 
+# MANDATORY once mode=REQUIRED: the application will refuse to start without it. The instant the
+# required posture came into force. Accounts registered before it are owed a grace window; accounts
+# registered after it enrol at their first login and never receive one. Unset is valid only under
+# OFF/OPTIONAL, where no window is ever granted.
+# qbic.security.mfa.grace-cutoff=2026-11-20T00:00:00Z
+
 ###############################################################################
 ### Datasources ###############################################################
 ###############################################################################

@@ -42,7 +42,8 @@ public class UserGraceEligibility implements GraceEligibility {
   public boolean isEligible(String userId) {
     requireNonNull(userId, "userId must not be null");
     if (policy.graceCutoff().isEmpty()) {
-      // No cut-off configured: nothing has been flipped, so everyone is eligible. Answer without
+      // No cut-off configured. Only reachable under OFF/OPTIONAL — MfaPolicy refuses to start with
+      // REQUIRED and no cut-off — so nothing has been flipped and everyone is eligible. Answer without
       // touching the database, which is also the case for every deployment that never sets it.
       return true;
     }

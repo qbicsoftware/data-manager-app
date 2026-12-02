@@ -41,8 +41,15 @@ import org.springframework.stereotype.Component;
  * configuration value instead of a column, and it is auditable — the date is in the deployment
  * record, next to the setting that made the factor mandatory.</p>
  *
- * <p>Unset means "every account is eligible", which is the behaviour of a deployment that has not
- * been flipped yet and must not change when this property is introduced.</p>
+ * <p><b>Under {@code REQUIRED} the cut-off is mandatory, not optional.</b> It used to be optional, and
+ * an unset cut-off meant "every account is eligible" — which read as harmless and was not: it handed
+ * an account registered a minute ago a 48-hour countdown it could ignore, so "must enrol" silently
+ * became "may enrol". The property is therefore required whenever the posture is {@code REQUIRED} and
+ * the application refuses to start without it. The same fail-fast stance as a typo'd mode or a zero
+ * window: the hole is invisible at runtime, and a login is the wrong place to discover it.</p>
+ *
+ * <p>Unset remains valid under {@code OFF} and {@code OPTIONAL}, where no window is ever granted. That
+ * is the behaviour of a deployment that has not been flipped, and it must not change.</p>
  *
  * <p>Misconfiguration fails at startup rather than at the first login: a typo in the mode must not be
  * read as "off" while the operator believes enforcement is on, and a zero window would be a lockout
@@ -69,6 +76,7 @@ public class MfaPolicy {
     this.mode = parseMode(mode);
     this.grace = requirePositive(grace);
     this.graceCutoff = parseCutoff(graceCutoff);
+    requireCutoffWhenRequired(this.mode, this.graceCutoff);
     // Logged at startup on purpose: "the factor is not requested" is almost always this value being
     // OFF, or a stale application.properties in target/classes after an edit. One line removes the
     // guesswork — and it is not a secret.
@@ -136,9 +144,9 @@ public class MfaPolicy {
   /**
    * Parses the cut-off, failing at startup rather than at the first login.
    *
-   * <p>An unreadable date must not be read as "unset": unset means every account is eligible, so a
-   * typo would silently restore the behaviour this setting exists to change — and it would look
-   * identical to a deployment that never configured it.</p>
+   * <p>An unreadable date must not be read as "unset": under {@code OFF}/{@code OPTIONAL} unset means
+   * every account is eligible, so a typo would silently restore the behaviour this setting exists to
+   * change — and it would look identical to a deployment that never configured it.</p>
    *
    * @param value the property value; blank means unset
    * @return the cut-off, or {@code null} when unset
@@ -153,12 +161,36 @@ public class MfaPolicy {
       throw new IllegalArgumentException(
           "qbic.security.mfa.grace-cutoff is not an ISO-8601 instant: '" + value
               + "'. Use e.g. 2026-11-20T00:00:00Z, or leave it empty to grant every account a "
-              + "grace window.", e);
+              + "grace window (permitted only under OFF or OPTIONAL; REQUIRED requires it).", e);
     }
   }
 
-  private static Duration requirePositive(Duration grace) {
-    requireNonNull(grace, "grace must not be null");
+  /**
+   * Refuses a configuration that cannot enforce what it claims.
+   *
+   * <p>{@code REQUIRED} with no cut-off is accepted by the gate and behaves as if every account were
+   * owed a window — including accounts registered while the posture was already in force. The
+   * application would start, log {@code mode=REQUIRED}, and quietly let a brand-new registrant ignore
+   * enrolment for the length of the window. Since the property is the only thing that distinguishes
+   * "was already here" from "signed up under the rule", an operator who wants enforcement has to name
+   * the instant enforcement began.</p>
+   *
+   * <p>The message names the property, its format, and the consequence, because this is read from a
+   * startup log by whoever is doing the rollout.</p>
+   */
+  private static void requireCutoffWhenRequired(MfaPolicyMode mode, Instant cutoff) {
+    if (mode != MfaPolicyMode.REQUIRED || cutoff != null) {
+      return;
+    }
+    throw new IllegalArgumentException(
+        "qbic.security.mfa.mode is REQUIRED but qbic.security.mfa.grace-cutoff is unset. Without it,"
+            + " an account registered after the policy was switched on is granted a grace window"
+            + " instead of being required to enrol at its first login. Set it to the ISO-8601 instant"
+            + " the posture came into force, e.g. 2026-11-20T00:00:00Z; accounts registered before it"
+            + " are the only ones owed a window. It may be left unset under OFF or OPTIONAL.");
+  }
+
+  private static Duration requirePositive(Duration grace) {    requireNonNull(grace, "grace must not be null");
     if (grace.isZero() || grace.isNegative()) {
       throw new IllegalArgumentException(
           "the second-factor grace window must be positive, but was " + grace
