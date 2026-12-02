@@ -168,14 +168,17 @@ scope is enabled, verify the header contract indirectly: the application must se
 ### 1.6 Why this blocks more than throttling
 
 The same three conditions (headers sent, headers trustworthy, §1.2 set) are prerequisites for
-passkeys and for reliable ORCID login. See
+passkeys and for reliable ORCID **linking**. See
 [`docs/plans/MILESTONE-MFA-self-governed-2fa.md`](../plans/MILESTONE-MFA-self-governed-2fa.md) §1a.
 
 Two specific known issues that this fixes:
 
 - `spring.security.oauth2.client.registration.orcid.redirect-uri` defaults to
   `${ORCID_REDIRECT_URI:{baseUrl}/login/oauth2/code/orcid}`. `{baseUrl}` is derived from the request,
-  so behind an untrusted proxy the redirect URI can be built with the wrong scheme/host.
+  so behind an untrusted proxy the redirect URI can be built with the wrong scheme/host. **This now
+  affects linking only** — ORCID is no longer a login (see
+  [`docs/migrations/NEXT.md`](../migrations/NEXT.md) §"ORCID is no longer a login"), so a broken
+  redirect URI means users cannot connect their iD, not that they cannot sign in.
 - WebAuthn cannot function at all: browsers refuse `navigator.credentials` outside a secure context,
   and `rpId` must equal the public origin.
 
@@ -361,12 +364,34 @@ Run through this before the first production deployment and after any proxy chan
 - [ ] `ARTEMIS_*` set and the broker reachable
 - [ ] `ORCID_CLIENT_ID` / `ORCID_CLIENT_SECRET` set, and the registered redirect URI matches the
       public origin
+- [ ] **`qbic.oidc.orcid.issuer` set** to the registry in use (`https://orcid.org` or
+      `https://sandbox.orcid.org`). Required, no default. The application **refuses to start** without
+      it, and also refuses if it disagrees with the registry named by
+      `spring.security.oauth2.client.provider.orcid.authorization-uri`.
+- [ ] Passwordless active accounts counted and the helpdesk briefed — see
+      [`docs/migrations/NEXT.md`](../migrations/NEXT.md) §"ORCID is no longer a login"
+
+### Second-factor secrets (MILESTONE-MFA)
+
+Needed before the first authenticator app can be enrolled, and **mandatory** before the release that
+enables the login challenge (M4). Provisioning commands: [`NEXT.md`](../migrations/NEXT.md) §"Migration 1".
+Neither missing value stops the application from starting; both fail the operation closed.
+
+- [ ] `second-factor-master-key` present in the PKCS12 keystore — a **Base64-encoded 32-byte** AES key
+      (not hex), **separate** from `external-credential-master-key`
+- [ ] `RECOVERY_CODE_PEPPER` set (≥ 32 characters) and **stored in the secrets backup** — it is
+      deliberately *not* the vault key, so that a lost vault key does not take the recovery codes with it
+- [ ] Vault restore runbook covers both keys: losing the second-factor key invalidates every TOTP
+      factor (recovery codes and admin re-enrolment still work); rotating the pepper invalidates every
+      outstanding recovery code
 
 ### Schema
 
 - [ ] Every migration in the relevant [`docs/migrations/`](../migrations/README.md) guide has been applied
 - [ ] `SHOW TABLES LIKE 'user_verification_token'` returns a row
 - [ ] `SHOW TABLES LIKE 'auth_attempt'` returns a row
+- [ ] `SHOW TABLES LIKE 'user_second_factor'` returns a row (once the MFA migration is approved and
+      applied — see [`NEXT.md`](../migrations/NEXT.md) §"Migration 1"; staging may already have it)
 
   > **Missing `auth_attempt` breaks login outright**, not gracefully: the code queries it on the first
   > login attempt and the request fails with a SQL error.
