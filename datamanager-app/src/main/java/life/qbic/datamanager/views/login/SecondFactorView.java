@@ -110,6 +110,7 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
   private final TextField code = new TextField("Six-digit code");
   private final TextField recoveryCode = new TextField("Recovery code");
   private final Span error = new Span();
+  private final Span recoveryError = new Span();
   private final Button verify = new Button("Verify");
   private final Button verifyRecovery = new Button("Sign in with recovery code");
   private final Paragraph instructions = new Paragraph();
@@ -162,8 +163,8 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
     code.setAutofocus(true);
     code.setPlaceholder("123456");
 
-    error.getStyle().set("color", "var(--lumo-error-text-color)");
-    error.setVisible(false);
+    configureErrorSpan(error);
+    configureErrorSpan(recoveryError);
 
     verify.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
     verify.addClickShortcut(Key.ENTER);
@@ -207,17 +208,16 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
 
     codeSection.addClassName("second-factor-field");
     recoverySection.addClassName("second-factor-field");
-    // The message lives INSIDE the step it describes, directly under the action. Reported as MFA-94:
-    // "the code is not valid" was sometimes hidden behind a scrolling action. Placed at the bottom of
-    // the form it sat below the fold on a laptop — the user pressed Verify, saw nothing, and concluded
-    // the button was broken. Here it is on screen whenever they are, because they just scrolled to
-    // this field to press it.
-    error.addClassName("second-factor-error");
-    error.getElement().setAttribute("role", "alert");
-    error.getElement().setAttribute("aria-live", "polite");
-
+    // Each message lives INSIDE the step it describes, directly under the action, and each step owns
+    // its own span. Reported as MFA-94: "the code is not valid" was sometimes hidden behind a
+    // scrolling action. Placed at the bottom of the form it sat below the fold on a laptop — the user
+    // pressed Verify, saw nothing, and concluded the button was broken. Here it is on screen whenever
+    // they are, because they just scrolled to this field to press it.
+    //
+    // The recovery step needs its own span: the TOTP section is hidden in recovery mode, so writing a
+    // recovery error into that span makes it invisible (MFA-42B/43B/45B).
     codeSection.add(code, verify, error);
-    recoverySection.add(recoveryCode, verifyRecovery);
+    recoverySection.add(recoveryCode, verifyRecovery, recoveryError);
     recoverySection.setVisible(false);
 
     // The break-glass path (AUTH-R-03, M4-3): a lost or replaced phone must not require an
@@ -256,6 +256,19 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
         footerLink);
     showRecoveryMode(false);
     add(form);
+  }
+
+  private static void configureErrorSpan(Span span) {
+    span.getStyle().set("color", "var(--lumo-error-text-color)");
+    span.addClassName("second-factor-error");
+    span.getElement().setAttribute("role", "alert");
+    span.getElement().setAttribute("aria-live", "polite");
+    span.setVisible(false);
+  }
+
+  private static void clearErrorSpan(Span span) {
+    span.setText("");
+    span.setVisible(false);
   }
 
   @Override
@@ -338,16 +351,16 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
     }
     recoverySection.setVisible(recovery);
     codeSection.setVisible(!recovery);
+    clearErrorSpan(error);
+    clearErrorSpan(recoveryError);
     if (recovery) {
       instructions.setText("Enter one of the recovery codes you saved when you set up "
           + "two-factor authentication. Each code works once.");
       useRecovery.setText("Use the authenticator app instead");
-      error.setVisible(false);
       recoveryCode.focus();
     } else {
       instructions.setText("Enter the six-digit code from your authenticator app.");
       useRecovery.setText("Use a recovery code instead");
-      error.setVisible(false);
       code.focus();
     }
   }
@@ -400,9 +413,10 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
       return;
     }
     // Same sentence as a wrong TOTP code, on purpose (AUTH-NFR-03): the difference between "unknown",
-    // "used" and "belongs to another account" is only useful to an attacker.
-    error.setText("That recovery code was not accepted. Each code works once.");
-    error.setVisible(true);
+    // "used" and "belongs to another account" is only useful to an attacker. The recovery step has
+    // its own span because the TOTP section is hidden while this field is on screen.
+    recoveryError.setText("That recovery code was not accepted. Each code works once.");
+    recoveryError.setVisible(true);
     recoveryCode.setValue("");
   }
 
@@ -451,8 +465,13 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
    * @param remaining how long is left in the block
    */
   private void showThrottledNotice(Duration remaining) {
-    error.setText(throttledMessage(remaining));
+    // The notice belongs to whichever step is visible, and we cannot switch steps while blocked.
+    // Set both spans so a recovery-mode block is explained in the recovery section.
+    String message = throttledMessage(remaining);
+    error.setText(message);
     error.setVisible(true);
+    recoveryError.setText(message);
+    recoveryError.setVisible(true);
     applyBlockState(true);
   }
 
@@ -482,8 +501,8 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
     // with no explanation. Switching inputs cannot help: the budget is per account, not per input.
     useRecovery.setEnabled(!blockedNow);
     if (!blockedNow) {
-      error.setVisible(false);
-      error.setText("");
+      clearErrorSpan(error);
+      clearErrorSpan(recoveryError);
     }
   }
 
