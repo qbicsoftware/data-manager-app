@@ -4,7 +4,6 @@ import static java.util.Objects.requireNonNull;
 import static life.qbic.logging.service.LoggerFactory.logger;
 
 import com.vaadin.flow.component.Key;
-import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Anchor;
@@ -43,9 +42,9 @@ import life.qbic.identity.application.mfa.RecoveryCodeService;
 import life.qbic.identity.application.mfa.RecoveryCodeSet;
 import life.qbic.identity.application.mfa.SecondFactorService;
 import life.qbic.identity.application.mfa.TotpEnrolmentService;
-import life.qbic.logging.api.Logger;
 import life.qbic.identity.domain.model.mfa.SecondFactor;
 import life.qbic.identity.domain.model.mfa.Totp;
+import life.qbic.logging.api.Logger;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetailsService;
 
@@ -201,6 +200,8 @@ public class RequiredEnrolmentView extends VerticalLayout implements BeforeEnter
     Div setupKeyRow = new Div(setupKey, copy);
     setupKeyRow.addClassName("mfa-setup-key-row");
 
+    //make sure to clear the code field so nothing from the previous call survives
+    code.clear();
     code.setWidthFull();
     // Exactly six digits: a longer field lets a typo hide behind a valid prefix, and the verifier only
     // ever accepts six (Totp.DIGITS).
