@@ -53,7 +53,7 @@ public class RenameFactorDialog {
     // Same bound as the column the label is stored in: a form that allows more than the database holds
     // fails on submit, after the user has already done the work.
     name.setMaxLength(SecondFactor.MAX_DISPLAY_NAME_LENGTH);
-    name.setHelperText("Shown in this list. Use something you will recognise later, such as "
+    name.setHelperText("Use something you will recognise later, such as "
         + "\"iPhone (1Password)\".");
     name.setAutofocus(true);
 

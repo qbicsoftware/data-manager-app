@@ -388,8 +388,8 @@ public class TwoFactorAuthenticationComponent extends PageArea implements Serial
 
     card.add(header, meta);
     if (outcome == SecondFactorRemoval.Outcome.LAST_FACTOR_PROTECTED) {
-      Span blocked = new Span("Two-factor authentication is required on this installation, so at "
-          + "least one authenticator app has to stay set up.");
+      Span blocked = new Span(
+          "Two-factor authentication is required, so at least one authenticator app has to stay set up.");
       blocked.addClassName("mfa-card__note");
       card.add(blocked);
     }

@@ -419,7 +419,7 @@ public final class TwoFactorSettingsCopy {
           ? "Two-factor authentication is required on this installation. Signing in needs a code "
               + "from an app you set up beforehand."
           : "Two-factor authentication becomes required for your account on " + formattedDeadline
-              + ". After that, signing in needs a code from an app.";
+              + ". Set up your two-factor authentication before to avoid being locked out.";
     }
     return "A stolen password is not enough on its own. Set up an authenticator app — on your phone "
         + "or in your password manager — and a leaked password stays useless.";
