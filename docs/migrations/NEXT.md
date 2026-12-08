@@ -327,6 +327,10 @@ roll back with a populated table, copy `user_second_factor` first.
   an account with **no** row is *granted* a fresh window at its next login; an account with a row whose
   `graceUntil` is in the past is *denied*. A hand-written past date therefore locks a user out, and a
   hand-written future date silently exempts them until it expires.
+- **The enforcement start date is not in this table.** Whether an account with no grace row is granted
+  one is decided by `qbic.security.mfa.grace-cutoff`, which is mandatory when `mode=REQUIRED`. Set it
+  before deploying this build over an instance that is already `REQUIRED`, or the application will not
+  start; see [Application properties changes](#application-properties-changes).
 - **Recovery-code hashes are unique across the whole table**, not per user — the redemption path looks
   a code up without knowing the account. A manual import that reuses a hash will fail.
 - **Removed factors are kept** (`disabledAt` set). They stop counting as enrolment immediately but stay
@@ -569,6 +573,33 @@ have attached to their accounts, and they are not recoverable by the user in bul
 
 *Document any new, removed, or renamed `application.properties` entries here.
 If there are none this release, delete this section.*
+
+### New keys: second-factor posture (MILESTONE-MFA, ADR 0011 P1)
+
+The second-factor posture is deployment configuration, not database state. It ships `OFF`, so the
+login challenge changes nothing until an operator sets the mode.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `qbic.security.mfa.mode` | `OFF` | `OFF`, `OPTIONAL` or `REQUIRED` (case-insensitive). `OPTIONAL` challenges enrolled accounts and lets everyone else in; `REQUIRED` denies an unenrolled account after its grace window. An unknown value fails startup. |
+| `qbic.security.mfa.grace` | `PT48H` | ISO-8601 duration granted per account at its first login under `REQUIRED`. Must be positive; zero or negative fails startup. |
+| `qbic.security.mfa.grace-cutoff` | unset | ISO-8601 instant at which the `REQUIRED` posture came into force. Accounts registered **before** it are owed a grace window; accounts registered **after** it must enrol at their first login and never receive one. |
+
+**`qbic.security.mfa.grace-cutoff` is mandatory under `mode=REQUIRED`.** The application refuses to
+start if it is unset or not an ISO-8601 instant, on purpose: without it, an account registered after
+enforcement began would be handed a grace window and "must enrol" would silently become "may enrol".
+It may be left unset under `OFF` and `OPTIONAL`, where no window is ever granted.
+`application.properties.template` therefore leaves it commented out: uncomment and set it in the same
+change that sets `mode=REQUIRED`.
+
+**Deploying over a running instance that is already `REQUIRED`:** set the property **before** the
+upgrade, to the instant enforcement was first switched on — not to the upgrade time. If that timestamp
+was not recorded, choose a later instant rather than an earlier one: a later cut-off grants existing
+accounts a window, while an earlier one can send an existing unenrolled account straight to mandatory
+enrolment at its next login. Record the chosen instant next to `mode` in the deployment record; this
+property is the only distinction between "was already here" and "signed up under the rule".
+
+This is a configuration-only change — no migration script and no schema change are involved.
 
 ### New keys: two MFA secrets, plus one behaviour change for error notification mail
 
