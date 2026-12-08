@@ -381,13 +381,9 @@ public class TwoFactorAuthenticationComponent extends PageArea implements Serial
     name.addClassName("mfa-card__name");
     header.add(name, cardActions(factor, outcome));
 
-    // The card title already names the factor, and for an authenticator app that name *is* the type
-    // label — printing both reads as "Authenticator app / Authenticator app · added …".
     String type = typeLabel(factor.type());
     String added = DATE.format(factor.createdAt());
-    Span meta = new Span(type.equals(factor.displayName())
-        ? "Added " + added + " · " + lastUsed(factor)
-        : type + " · added " + added + " · " + lastUsed(factor));
+    Span meta = new Span(type + " · added " + added + " · " + lastUsed(factor));
     meta.addClassName("mfa-card__meta");
 
     card.add(header, meta);
