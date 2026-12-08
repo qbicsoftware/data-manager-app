@@ -224,7 +224,7 @@ SELECT id, type, CHAR_LENGTH(secretCiphertext) AS b64_chars
         OR CHAR_LENGTH(secretCiphertext) < 40);
 
 -- 7. The ciphertext has the expected shape:
---    Base64(nonce 12 B + ciphertext 32 B + GCM tag 16 B) = 60 bytes = 80 Base64 characters.
+--    Base64( nonce 12 B ‖ ciphertext 32 B ‖ GCM tag 16 B ) = 60 bytes = 80 Base64 characters.
 SELECT id, CHAR_LENGTH(secretCiphertext) AS b64_chars,
        LENGTH(FROM_BASE64(secretCiphertext)) AS decoded_bytes
   FROM user_second_factor WHERE type = 'TOTP';
