@@ -178,20 +178,13 @@ class TwoFactorAuthenticationStatusSpec extends Specification {
     // ---------------------------------------------------------------- recovery-code warning
 
     @Unroll
-    def "the recovery section is highlighted only when #left code(s) remain"() {
+    def "the recovery card is highlighted only when #left code(s) remain"() {
         given:
         def component = enrolledComponent()
         component.setRecoveryCodeCount(left)
 
         expect: "one code is already a thin safety net, none is the empty break-glass path"
         recoveryCard(component).getClassList().contains("mfa-card--warning") == warning
-
-        and: "the heading carries the same warning, so the section cannot be skimmed past"
-        recoverySection(component).getClassList()
-                .contains("mfa-recovery-section--warning") == warning
-
-        and: "the warning icon is visible exactly when the card is"
-        elementWithClass(component, "mfa-recovery-warning-icon").isVisible() == warning
 
         where:
         left || warning
@@ -214,8 +207,6 @@ class TwoFactorAuthenticationStatusSpec extends Specification {
 
         then:
         !recoveryCard(component).getClassList().contains("mfa-card--warning")
-        !recoverySection(component).getClassList().contains("mfa-recovery-section--warning")
-        !elementWithClass(component, "mfa-recovery-warning-icon").isVisible()
     }
 
     def "an account without a factor is not warned about an empty set it cannot have"() {
@@ -226,8 +217,6 @@ class TwoFactorAuthenticationStatusSpec extends Specification {
 
         expect: "the muted 'set up an app first' state keeps precedence"
         !recoveryCard(component).getClassList().contains("mfa-card--warning")
-        !recoverySection(component).getClassList().contains("mfa-recovery-section--warning")
-        !elementWithClass(component, "mfa-recovery-warning-icon").isVisible()
     }
 
     // ---------------------------------------------------------------- helpers
@@ -243,11 +232,6 @@ class TwoFactorAuthenticationStatusSpec extends Specification {
     private static com.vaadin.flow.dom.Element recoveryCard(
             TwoFactorAuthenticationComponent component) {
         elementWithClass(component, "mfa-card--row")
-    }
-
-    private static com.vaadin.flow.dom.Element recoverySection(
-            TwoFactorAuthenticationComponent component) {
-        elementWithClass(component, "mfa-recovery-section")
     }
 
     /** Finds exactly one element with the given class anywhere in the tree. */

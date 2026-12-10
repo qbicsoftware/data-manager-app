@@ -2023,36 +2023,27 @@ a.project-dataset-footer, a.project-dataset-footer:hover {
   background-color: var(--lumo-contrast-5pct);
 }
 
-/* One or no recovery codes left: the account's break-glass path is running out or already empty, so
-   the card stops looking like every other row. The icon alone is easy to miss at this width; the
-   border, tint and heading colour make the section read as a warning before the sentence is read. */
+/* One or no recovery codes left: the account's break-glass path is running out or already empty.
+   The box border carries the warning, and the dots take the same colour, so the state is visible
+   before the sentence beside them is read. The inset shadow thickens the border without moving the
+   card's contents. */
 .mfa-card--warning {
-  border-color: var(--lumo-warning-color, #e0a33e);
-  border-left-width: 4px;
-  background-color: var(--lumo-warning-color-10pct, #fff4e0);
+  border-color: var(--lumo-warning-color, var(--lumo-error-color));
+  box-shadow: inset 0 0 0 1px var(--lumo-warning-color, var(--lumo-error-color));
+}
+
+.mfa-card--warning .mfa-recovery-meter__slot--unused {
+  background-color: var(--lumo-warning-color, var(--lumo-error-color));
+  border-color: var(--lumo-warning-color, var(--lumo-error-color));
+}
+
+.mfa-card--warning .mfa-recovery-meter__slot--used {
+  border-color: var(--lumo-warning-color, var(--lumo-error-color));
+  opacity: 0.45;
 }
 
 .mfa-card--warning .mfa-card__text {
-  color: var(--lumo-warning-text-color, #8a4b00);
-  font-weight: 500;
-}
-
-.mfa-recovery-section--warning .settings-section__title {
-  color: var(--lumo-warning-text-color, #8a4b00);
-}
-
-.mfa-recovery-summary {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--lumo-space-xs);
-  min-width: 0;
-}
-
-.mfa-recovery-warning-icon {
-  flex: none;
-  width: var(--lumo-icon-size-s);
-  height: var(--lumo-icon-size-s);
-  color: var(--lumo-warning-text-color, #8a4b00);
+  color: var(--lumo-warning-text-color, var(--lumo-error-text-color));
 }
 
 .mfa-card__text {
