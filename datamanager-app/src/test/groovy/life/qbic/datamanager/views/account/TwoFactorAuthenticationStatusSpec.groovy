@@ -177,21 +177,56 @@ class TwoFactorAuthenticationStatusSpec extends Specification {
 
     // ---------------------------------------------------------------- recovery-code warning
 
+    private static final String WARNING_COLOR = "var(--lumo-warning-color, #e0a33e)"
+
     @Unroll
-    def "the recovery card is highlighted only when #left code(s) remain"() {
+    def "the recovery card is highlighted with a #expectedWidth border when #left code(s) remain"() {
         given:
         def component = enrolledComponent()
         component.setRecoveryCodeCount(left)
 
-        expect: "one code is already a thin safety net, none is the empty break-glass path"
-        recoveryCard(component).getClassList().contains("mfa-card--warning") == warning
+        when:
+        def card = recoveryCard(component)
+
+        then: "one code is already a thin safety net, none is the empty break-glass path"
+        card.getClassList().contains("mfa-card--warning") == warning
+
+        and: "the border itself is coloured and bold, not merely accompanied by a class"
+        card.getStyle().get("border-color") == (warning ? WARNING_COLOR : null)
+        card.getStyle().get("border-width") == expectedWidth
 
         where:
-        left || warning
-        0    || true
-        1    || true
-        2    || false
-        10   || false
+        left || warning || expectedWidth
+        0    || true    || "3px"
+        1    || true    || "2px"
+        2    || false   || null
+        10   || false   || null
+    }
+
+    def "the last remaining code's dot turns warning-coloured"() {
+        given:
+        def component = enrolledComponent()
+        component.setRecoveryCodeCount(1)
+
+        when:
+        def lastCode = recoverySlots(component).find {
+            it.getClassList().contains("mfa-recovery-meter__slot--unused")
+        }
+
+        then:
+        lastCode.getStyle().get("background-color") == WARNING_COLOR
+        lastCode.getStyle().get("border-color") == WARNING_COLOR
+    }
+
+    def "dots keep their normal colour while more than one code remains"() {
+        given:
+        def component = enrolledComponent()
+        component.setRecoveryCodeCount(2)
+
+        expect:
+        recoverySlots(component).findAll {
+            it.getClassList().contains("mfa-recovery-meter__slot--unused")
+        }.every { it.getStyle().get("background-color") == null }
     }
 
     def "regenerating a full set removes the warning again"() {
@@ -207,6 +242,8 @@ class TwoFactorAuthenticationStatusSpec extends Specification {
 
         then:
         !recoveryCard(component).getClassList().contains("mfa-card--warning")
+        recoveryCard(component).getStyle().get("border-color") == null
+        recoveryCard(component).getStyle().get("border-width") == null
     }
 
     def "an account without a factor is not warned about an empty set it cannot have"() {
@@ -217,6 +254,7 @@ class TwoFactorAuthenticationStatusSpec extends Specification {
 
         expect: "the muted 'set up an app first' state keeps precedence"
         !recoveryCard(component).getClassList().contains("mfa-card--warning")
+        recoveryCard(component).getStyle().get("border-color") == null
     }
 
     // ---------------------------------------------------------------- helpers
@@ -232,6 +270,21 @@ class TwoFactorAuthenticationStatusSpec extends Specification {
     private static com.vaadin.flow.dom.Element recoveryCard(
             TwoFactorAuthenticationComponent component) {
         elementWithClass(component, "mfa-card--row")
+    }
+
+    private static List<com.vaadin.flow.dom.Element> recoverySlots(
+            TwoFactorAuthenticationComponent component) {
+        def meter = elementWithClass(component, "mfa-recovery-meter")
+        def slots = []
+        def pending = new ArrayDeque<>([meter])
+        while (!pending.isEmpty()) {
+            def element = pending.poll()
+            if (element.getClassList().contains("mfa-recovery-meter__slot")) {
+                slots.add(element)
+            }
+            element.children.forEach { pending.add(it) }
+        }
+        slots
     }
 
     /** Finds exactly one element with the given class anywhere in the tree. */

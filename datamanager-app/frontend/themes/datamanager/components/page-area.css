@@ -2024,26 +2024,25 @@ a.project-dataset-footer, a.project-dataset-footer:hover {
 }
 
 /* One or no recovery codes left: the account's break-glass path is running out or already empty.
-   The box border carries the warning, and the dots take the same colour, so the state is visible
-   before the sentence beside them is read. The inset shadow thickens the border without moving the
-   card's contents. */
+   The box border carries the warning, and the last remaining dot takes the same colour. The empty
+   set gets the bolder border, because it is the worse state. */
 .mfa-card--warning {
-  border-color: var(--lumo-warning-color, var(--lumo-error-color));
-  box-shadow: inset 0 0 0 1px var(--lumo-warning-color, var(--lumo-error-color));
+  border-color: var(--lumo-warning-color, #e0a33e);
+  border-width: 2px;
+}
+
+.mfa-card--none-left {
+  border-color: var(--lumo-warning-color, #e0a33e);
+  border-width: 3px;
 }
 
 .mfa-card--warning .mfa-recovery-meter__slot--unused {
-  background-color: var(--lumo-warning-color, var(--lumo-error-color));
-  border-color: var(--lumo-warning-color, var(--lumo-error-color));
-}
-
-.mfa-card--warning .mfa-recovery-meter__slot--used {
-  border-color: var(--lumo-warning-color, var(--lumo-error-color));
-  opacity: 0.45;
+  background-color: var(--lumo-warning-color, #e0a33e);
+  border-color: var(--lumo-warning-color, #e0a33e);
 }
 
 .mfa-card--warning .mfa-card__text {
-  color: var(--lumo-warning-text-color, var(--lumo-error-text-color));
+  color: var(--lumo-warning-text-color, #8a4b00);
 }
 
 .mfa-card__text {
