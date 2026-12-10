@@ -13,7 +13,9 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
+import life.qbic.datamanager.views.account.RecoveryCodeCountNotice;
 import life.qbic.datamanager.views.account.TwoFactorAuthenticationComponent;
+import life.qbic.datamanager.views.landing.LandingPageLayout;
 import life.qbic.identity.domain.model.mfa.MfaPolicyMode;
 import life.qbic.identity.domain.model.mfa.ProtectedSecret;
 import life.qbic.identity.domain.model.mfa.SecondFactor;
@@ -33,7 +35,7 @@ import org.springframework.stereotype.Component;
  * @since 1.20.5
  */
 @Profile("development")
-@Route("test-view/recovery-codes")
+@Route(value = "test-view/recovery-codes", layout = LandingPageLayout.class)
 @UIScope
 @AnonymousAllowed
 @Component
@@ -41,6 +43,10 @@ import org.springframework.stereotype.Component;
 public class RecoveryCodeStateDemo extends Div {
 
   public RecoveryCodeStateDemo() {
+    // The shell's enrolment prompt is mounted by LandingPageLayout. Remembering the empty set here
+    // makes it render the same banner the user sees after redeeming the last recovery code.
+    RecoveryCodeCountNotice.remember(0);
+
     addClassName("recovery-code-state-demo");
     getStyle().set("padding", "var(--lumo-space-xl)");
     getStyle().set("max-width", "80rem");
@@ -48,8 +54,9 @@ public class RecoveryCodeStateDemo extends Div {
 
     H2 title = new H2("Recovery codes — state gallery");
     Paragraph introduction = new Paragraph(
-        "The factor section is hidden so the recovery-code section can be compared on its own. "
-            + "The warning treatment starts when an account has one or no codes left.");
+        "The banner above is the shell notice shown after the last recovery code is used. The "
+            + "factor section is hidden below so the recovery-code section can be compared on its "
+            + "own. The warning treatment starts when an account has one or no codes left.");
     introduction.getStyle().set("color", "var(--lumo-secondary-text-color)");
 
     VerticalLayout gallery = new VerticalLayout();
