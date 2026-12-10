@@ -2023,6 +2023,38 @@ a.project-dataset-footer, a.project-dataset-footer:hover {
   background-color: var(--lumo-contrast-5pct);
 }
 
+/* One or no recovery codes left: the account's break-glass path is running out or already empty, so
+   the card stops looking like every other row. The icon alone is easy to miss at this width; the
+   border, tint and heading colour make the section read as a warning before the sentence is read. */
+.mfa-card--warning {
+  border-color: var(--lumo-warning-color, #e0a33e);
+  border-left-width: 4px;
+  background-color: var(--lumo-warning-color-10pct, #fff4e0);
+}
+
+.mfa-card--warning .mfa-card__text {
+  color: var(--lumo-warning-text-color, #8a4b00);
+  font-weight: 500;
+}
+
+.mfa-recovery-section--warning .settings-section__title {
+  color: var(--lumo-warning-text-color, #8a4b00);
+}
+
+.mfa-recovery-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--lumo-space-xs);
+  min-width: 0;
+}
+
+.mfa-recovery-warning-icon {
+  flex: none;
+  width: var(--lumo-icon-size-s);
+  height: var(--lumo-icon-size-s);
+  color: var(--lumo-warning-text-color, #8a4b00);
+}
+
 .mfa-card__text {
   font-size: var(--lumo-font-size-s);
   color: var(--lumo-secondary-text-color);

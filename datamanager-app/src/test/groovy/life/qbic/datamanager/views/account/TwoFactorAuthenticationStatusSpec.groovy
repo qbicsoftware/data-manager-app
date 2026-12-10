@@ -3,6 +3,7 @@ package life.qbic.datamanager.views.account
 import life.qbic.identity.domain.model.mfa.MfaPolicyMode
 import life.qbic.identity.domain.model.mfa.SecondFactorRemoval
 import spock.lang.Specification
+import spock.lang.Unroll
 
 import java.time.Instant
 
@@ -174,7 +175,80 @@ class TwoFactorAuthenticationStatusSpec extends Specification {
         negative.every { it == "mfa-recovery-meter__slot--used" }
     }
 
+    // ---------------------------------------------------------------- recovery-code warning
+
+    @Unroll
+    def "the recovery section is highlighted only when #left code(s) remain"() {
+        given:
+        def component = enrolledComponent()
+        component.setRecoveryCodeCount(left)
+
+        expect: "one code is already a thin safety net, none is the empty break-glass path"
+        recoveryCard(component).getClassList().contains("mfa-card--warning") == warning
+
+        and: "the heading carries the same warning, so the section cannot be skimmed past"
+        recoverySection(component).getClassList()
+                .contains("mfa-recovery-section--warning") == warning
+
+        and: "the warning icon is visible exactly when the card is"
+        elementWithClass(component, "mfa-recovery-warning-icon").isVisible() == warning
+
+        where:
+        left || warning
+        0    || true
+        1    || true
+        2    || false
+        10   || false
+    }
+
+    def "regenerating a full set removes the warning again"() {
+        given:
+        def component = enrolledComponent()
+        component.setRecoveryCodeCount(0)
+
+        expect:
+        recoveryCard(component).getClassList().contains("mfa-card--warning")
+
+        when:
+        component.setRecoveryCodeCount(10)
+
+        then:
+        !recoveryCard(component).getClassList().contains("mfa-card--warning")
+        !recoverySection(component).getClassList().contains("mfa-recovery-section--warning")
+        !elementWithClass(component, "mfa-recovery-warning-icon").isVisible()
+    }
+
+    def "an account without a factor is not warned about an empty set it cannot have"() {
+        given:
+        def component = new TwoFactorAuthenticationComponent()
+        component.setPolicyMode(MfaPolicyMode.OPTIONAL)
+        component.setRecoveryCodeCount(0)
+
+        expect: "the muted 'set up an app first' state keeps precedence"
+        !recoveryCard(component).getClassList().contains("mfa-card--warning")
+        !recoverySection(component).getClassList().contains("mfa-recovery-section--warning")
+        !elementWithClass(component, "mfa-recovery-warning-icon").isVisible()
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    private static TwoFactorAuthenticationComponent enrolledComponent() {
+        def component = new TwoFactorAuthenticationComponent()
+        component.setPolicyMode(MfaPolicyMode.OPTIONAL)
+        component.setFactors([life.qbic.identity.domain.model.mfa.SecondFactor.enrolTotp(
+                "u-1", stubSecret(), "Authenticator app", Instant.now())], [:])
+        component
+    }
+
+    private static com.vaadin.flow.dom.Element recoveryCard(
+            TwoFactorAuthenticationComponent component) {
+        elementWithClass(component, "mfa-card--row")
+    }
+
+    private static com.vaadin.flow.dom.Element recoverySection(
+            TwoFactorAuthenticationComponent component) {
+        elementWithClass(component, "mfa-recovery-section")
+    }
 
     /** Finds exactly one element with the given class anywhere in the tree. */
     private static com.vaadin.flow.dom.Element elementWithClass(

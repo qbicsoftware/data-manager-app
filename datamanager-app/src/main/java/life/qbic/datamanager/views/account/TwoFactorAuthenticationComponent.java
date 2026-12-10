@@ -66,6 +66,8 @@ public class TwoFactorAuthenticationComponent extends PageArea implements Serial
   private final Span recoverySummary = new Span();
   private final Div recoveryMeter = new Div();
   private final Div recoveryCard = new Div();
+  private final Icon recoveryWarningIcon = VaadinIcon.EXCLAMATION_CIRCLE.create();
+  private final SettingsSection recoverySection;
   private final Button enrolButton = new Button("Set up authenticator app");
   private final Button generateRecoveryCodesButton = new Button("Generate recovery codes");
   private final Div recoveryCodesLost = new Div();
@@ -122,16 +124,24 @@ public class TwoFactorAuthenticationComponent extends PageArea implements Serial
      * whose action floated in the section header, so the two halves of one page had two different
      * shapes and the count was the fifth line of the section.
      */
-    SettingsSection recoverySection = new SettingsSection("Recovery codes",
+    recoverySection = new SettingsSection("Recovery codes",
         "Single-use codes to get back in if you lose access to your app. They are shown once and "
             + "cannot be displayed again.");
+    recoverySection.addClassName("mfa-recovery-section");
     recoverySummary.addClassName("mfa-card__text");
     // Ten slots, one per code in a full set. Counted rather than read: the point is to answer "how many
     // have I got left?" in one glance, which "7 unused recovery codes left" in a grey sentence does not
     // do — the number is buried mid-line and the reader has to parse it.
     recoveryMeter.addClassName("mfa-recovery-meter");
     recoveryMeter.getElement().setAttribute("role", "img");
-    Div recoveryText = new Div(recoveryMeter, recoverySummary);
+    // A warning icon beside the sentence, not instead of it: the sentence remains the accessible
+    // statement, and the icon is what catches the eye of someone skimming the card.
+    recoveryWarningIcon.addClassName("mfa-recovery-warning-icon");
+    recoveryWarningIcon.getElement().setAttribute("aria-hidden", "true");
+    recoveryWarningIcon.setVisible(false);
+    Div recoverySummaryRow = new Div(recoveryWarningIcon, recoverySummary);
+    recoverySummaryRow.addClassName("mfa-recovery-summary");
+    Div recoveryText = new Div(recoveryMeter, recoverySummaryRow);
     recoveryText.addClassName("mfa-recovery-text");
     recoveryCard.addClassName("mfa-card");
     recoveryCard.addClassName("mfa-card--row");
@@ -292,6 +302,20 @@ public class TwoFactorAuthenticationComponent extends PageArea implements Serial
 
     recoverySummary.setText(TwoFactorSettingsCopy.recoverySummary(unusedRecoveryCodes, hasFactor));
     renderRecoveryMeter(hasFactor);
+
+    // One code left is already a thin safety net; none left means a lost device is a support ticket.
+    // Without a factor there is no set to warn about, so the muted "set up an app first" state keeps
+    // precedence. The class is always removed before it is conditionally added, so regenerating a set
+    // or removing the factor cannot leave a stale warning behind.
+    boolean lowRecoveryCodes = hasFactor && unusedRecoveryCodes <= 1;
+    recoveryWarningIcon.setVisible(lowRecoveryCodes);
+    recoveryCard.removeClassName("mfa-card--warning");
+    recoverySection.removeClassName("mfa-recovery-section--warning");
+    if (lowRecoveryCodes) {
+      recoveryCard.addClassName("mfa-card--warning");
+      recoverySection.addClassName("mfa-recovery-section--warning");
+    }
+
     // Only while there is a factor: without one, generation is disabled and the sentence would tell
     // the user to press a button that cannot work.
     recoveryCodesLost.setText(RecoveryCodesDialog.unacknowledgedCodesNotice());
