@@ -28,7 +28,8 @@ import spock.lang.Unroll
  * <h3>What the sentence must say, and must not</h3>
  * <ul>
  *   <li>that this was the last code, so the set is empty;</li>
- *   <li>that the way forward is a new authenticator, which issues a fresh set;</li>
+ *   <li>that the way forward is regenerating the recovery codes, which issues a fresh set without
+ *       replacing the authenticator app;</li>
  *   <li>nothing about e-mail, because mailbox control must never read as the way past a factor
  *       (ADR 0011 B1) — and a user in this state is the one most likely to look for that shortcut.</li>
  * </ul>
@@ -53,8 +54,11 @@ class LastRecoveryCodeWarningSpec extends Specification {
     body.contains("none are left")
 
     and: "the action that restores the safety net"
-    body.contains("set up a new authenticator app")
+    body.contains("regenerate your recovery codes")
     body.contains("fresh set")
+
+    and: "it does not send the user to replace an app that still works"
+    !body.contains("authenticator app")
   }
 
   def "the empty-set body does not offer an e-mail reset"() {

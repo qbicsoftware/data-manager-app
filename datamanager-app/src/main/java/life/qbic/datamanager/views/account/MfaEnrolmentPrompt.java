@@ -271,7 +271,7 @@ public class MfaEnrolmentPrompt extends Div
     // Not dismissible: this is the account's own safety net running out, not an offer.
     dismiss.setVisible(false);
     enrol.setVisible(true);
-    enrol.setText(noneLeft ? "Set up an authenticator app" : "Manage two-factor authentication");
+    enrol.setText(noneLeft ? "Regenerate recovery codes" : "Manage two-factor authentication");
     setVisible(true);
     return true;
   }
