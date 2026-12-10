@@ -194,6 +194,9 @@ public class MfaEnrolmentPrompt extends Div
    * touching the database.</p>
    */
   private void refresh() {
+    // The normal enrolment prompt is not the empty-set warning; clear the event treatment before
+    // deciding this state.
+    removeClassName("mfa-prompt--warning");
     MfaPolicyMode mode = mfaPolicy.mode();
     VaadinSession session = VaadinSession.getCurrent();
     if (session == null) {
@@ -264,6 +267,11 @@ public class MfaEnrolmentPrompt extends Div
     }
 
     boolean noneLeft = left <= 0;
+    // The empty set is a warning, not an offer: colour the whole banner, not only its sentence.
+    removeClassName("mfa-prompt--warning");
+    if (noneLeft) {
+      addClassName("mfa-prompt--warning");
+    }
     // Every sentence this page can show is decided in TwoFactorSettingsCopy, so the event notice is
     // too — including the one that must never mention e-mail.
     title.setText(TwoFactorSettingsCopy.recoveryCodesLeftTitle(left));

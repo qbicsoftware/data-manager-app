@@ -2332,6 +2332,18 @@ a.mfa-recovery-action {
   color: var(--lumo-primary-color);
 }
 
+/* The empty recovery-code set is a warning about the account's last way back in, not an offer, so
+   the prompt takes the same warning palette as the highlighted recovery card. */
+.mfa-prompt--warning {
+  background-color: var(--lumo-warning-color-10pct, #fff4e0);
+  border-color: var(--lumo-warning-color, #e0a33e);
+}
+
+.mfa-prompt--warning .mfa-prompt__icon,
+.mfa-prompt--warning .mfa-prompt__title {
+  color: var(--lumo-warning-text-color, #8a4b00);
+}
+
 .mfa-prompt__text {
   display: flex;
   flex-direction: column;

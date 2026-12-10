@@ -105,6 +105,20 @@ class LastRecoveryCodeWarningSpec extends Specification {
         != TwoFactorSettingsCopy.recoveryCodesLeftTitle(1)
   }
 
+  // ---------------------------------------------------------------- the banner treatment
+
+  def "the empty-set banner carries the warning class, not the normal primary treatment"() {
+    given:
+    def prompt = codeOf('src/main/java/life/qbic/datamanager/views/account/MfaEnrolmentPrompt.java')
+
+    expect: 'the class is applied to the empty-set branch'
+    prompt.contains('if (noneLeft)')
+    prompt.contains('addClassName("mfa-prompt--warning")')
+
+    and: 'it is cleared before the ordinary enrolment prompt is decided'
+    prompt.contains('removeClassName("mfa-prompt--warning")')
+  }
+
   // ---------------------------------------------------------------- the transport
 
   /**
