@@ -150,23 +150,23 @@ public final class TwoFactorSettingsCopy {
   /**
    * The body of the notice shown right after a recovery code was redeemed.
    *
-   * <p>For an empty set it names the loss and the one action that still exists: enrolling a new
-   * authenticator issues a fresh set. It says nothing about e-mail, because mailbox control must never
-   * read as the way past a factor (ADR 0011 B1) — and a user in exactly this state is the one most
-   * likely to go looking for that shortcut.</p>
+   * <p>For an empty set it names the loss and the one action that still exists: regenerating the
+   * recovery codes issues a fresh set without replacing the authenticator app. It says nothing about
+   * e-mail, because mailbox control must never read as the way past a factor (ADR 0011 B1) — and a
+   * user in exactly this state is the one most likely to go looking for that shortcut.</p>
    *
    * @param unusedCodes how many codes are left; negative is treated as none
    * @return the body text
    */
   static String recoveryCodesLeftBody(long unusedCodes) {
     if (unusedCodes <= 0) {
-      return "You signed in with your last recovery code, so none are left. Set up a new "
-          + "authenticator app to get a fresh set — without one, losing access to your app means you "
-          + "cannot sign in by yourself.";
+      return "You signed in with your last recovery code, so none are left. Regenerate your recovery "
+          + "codes to get a fresh set — without them, losing access to your app means you cannot "
+          + "sign in by yourself.";
     }
     return "You signed in with a recovery code. " + unusedCodes
         + (unusedCodes == 1 ? " code is" : " codes are")
-        + " still unused. Set up a new authenticator app to get a fresh set.";
+        + " still unused. Regenerate your recovery codes to get a fresh set.";
   }
 
   /**

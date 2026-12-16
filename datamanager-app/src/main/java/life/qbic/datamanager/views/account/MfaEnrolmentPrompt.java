@@ -170,9 +170,19 @@ public class MfaEnrolmentPrompt extends Div
    * <p>The shell persists across routes, so this — not attach — is the event that observes a change
    * made on another page, such as the user enrolling a factor in the settings area. Without it the
    * banner keeps asserting a fact that stopped being true.</p>
+   *
+   * <p><b>The recovery-code notice is claimed only here.</b> It is a one-shot event notice
+   * ({@link RecoveryCodeCountNotice#consume()} clears it), and attach runs <em>before</em> this method
+   * in the same navigation. Claiming it on attach therefore consumed it on the first refresh, and the
+   * refresh below found nothing, fell through to the enrolment-prompt decision and hid the banner
+   * again — before the state was ever sent to the browser (MFA-41b). Claiming it after navigation
+   * gives the notice one refresh in which to render.</p>
    */
   @Override
   public void afterNavigation(AfterNavigationEvent event) {
+    if (showRecoveryCodesLeft()) {
+      return;
+    }
     refresh();
   }
 
@@ -184,6 +194,9 @@ public class MfaEnrolmentPrompt extends Div
    * touching the database.</p>
    */
   private void refresh() {
+    // The normal enrolment prompt is not the empty-set warning; clear the event treatment before
+    // deciding this state.
+    removeClassName("mfa-prompt--warning");
     MfaPolicyMode mode = mfaPolicy.mode();
     VaadinSession session = VaadinSession.getCurrent();
     if (session == null) {
@@ -194,12 +207,6 @@ public class MfaEnrolmentPrompt extends Div
       return;
     }
     boolean dismissed = Boolean.TRUE.equals(session.getAttribute(DISMISSED_ATTRIBUTE));
-
-    // The recovery-code warning outranks everything: it is a consequence of an action the user just
-    // took, and — unlike the enrolment offer — it concerns an account that already has a factor.
-    if (showRecoveryCodesLeft()) {
-      return;
-    }
 
     if (mode == MfaPolicyMode.OFF || dismissed || onTwoFactorPage()) {
       setVisible(false);
@@ -240,6 +247,10 @@ public class MfaEnrolmentPrompt extends Div
    * Neither side carries a session-key constant any more, because there is no second call site to
    * disagree with.</p>
    *
+   * <p>Called from {@link #afterNavigation(AfterNavigationEvent)} only. It must not also run from
+   * attach: attach and after-navigation both happen in the same navigation, attach first, so the
+   * first call would consume the notice and the second would hide the banner again before rendering.</p>
+   *
    * @return {@code true} if a notice was rendered
    */
   private boolean showRecoveryCodesLeft() {
@@ -256,6 +267,11 @@ public class MfaEnrolmentPrompt extends Div
     }
 
     boolean noneLeft = left <= 0;
+    // The empty set is a warning, not an offer: colour the whole banner, not only its sentence.
+    removeClassName("mfa-prompt--warning");
+    if (noneLeft) {
+      addClassName("mfa-prompt--warning");
+    }
     // Every sentence this page can show is decided in TwoFactorSettingsCopy, so the event notice is
     // too — including the one that must never mention e-mail.
     title.setText(TwoFactorSettingsCopy.recoveryCodesLeftTitle(left));
@@ -263,7 +279,7 @@ public class MfaEnrolmentPrompt extends Div
     // Not dismissible: this is the account's own safety net running out, not an offer.
     dismiss.setVisible(false);
     enrol.setVisible(true);
-    enrol.setText(noneLeft ? "Set up an authenticator app" : "Manage two-factor authentication");
+    enrol.setText(noneLeft ? "Regenerate recovery codes" : "Manage two-factor authentication");
     setVisible(true);
     return true;
   }

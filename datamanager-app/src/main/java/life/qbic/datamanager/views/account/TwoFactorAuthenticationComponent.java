@@ -56,6 +56,13 @@ public class TwoFactorAuthenticationComponent extends PageArea implements Serial
   private static final DateTimeFormatter DATE =
       DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault());
 
+  /**
+   * Warning colour for the low-recovery-code state. Applied inline as well as through CSS so the
+   * treatment still appears on a stale frontend bundle, which is where the class-only version was
+   * invisible.
+   */
+  private static final String WARNING_COLOR = "var(--lumo-warning-color, #e0a33e)";
+
   private final Span policyNote = new Span();
   private final Span statusState = new Span();
   private final Div status = new Div();
@@ -292,6 +299,28 @@ public class TwoFactorAuthenticationComponent extends PageArea implements Serial
 
     recoverySummary.setText(TwoFactorSettingsCopy.recoverySummary(unusedRecoveryCodes, hasFactor));
     renderRecoveryMeter(hasFactor);
+
+    // One code left is already a thin safety net; none left means a lost device is a support ticket.
+    // Without a factor there is no set to warn about, so the muted "set up an app first" state keeps
+    // precedence. Classes and inline styles are always cleared before the state is applied, so
+    // regenerating a set or removing the factor cannot leave a stale warning behind.
+    boolean oneLeft = hasFactor && unusedRecoveryCodes == 1;
+    boolean noneLeft = hasFactor && unusedRecoveryCodes <= 0;
+    recoveryCard.removeClassNames("mfa-card--warning", "mfa-card--none-left");
+    recoveryCard.getStyle().remove("border-color");
+    recoveryCard.getStyle().remove("border-width");
+    if (oneLeft) {
+      recoveryCard.addClassName("mfa-card--warning");
+      recoveryCard.getStyle().set("border-color", WARNING_COLOR);
+      recoveryCard.getStyle().set("border-width", "2px");
+    } else if (noneLeft) {
+      // The empty set is the worse state, so its border is one step bolder than the last-code state.
+      recoveryCard.addClassName("mfa-card--warning");
+      recoveryCard.addClassName("mfa-card--none-left");
+      recoveryCard.getStyle().set("border-color", WARNING_COLOR);
+      recoveryCard.getStyle().set("border-width", "3px");
+    }
+
     // Only while there is a factor: without one, generation is disabled and the sentence would tell
     // the user to press a button that cannot work.
     recoveryCodesLost.setText(RecoveryCodesDialog.unacknowledgedCodesNotice());
@@ -339,11 +368,21 @@ public class TwoFactorAuthenticationComponent extends PageArea implements Serial
     // database and the set size from the domain, and this method is the place they have to agree.
     int unused = (int) Math.max(0, Math.min(total, unusedRecoveryCodes));
 
+    // The one remaining code is the last break-glass path, so its dot takes the warning colour
+    // instead of the primary blue that otherwise means "still usable".
+    boolean warnLastCode = unused == 1;
     for (int index = 0; index < total; index++) {
       Span slot = new Span();
       slot.addClassName("mfa-recovery-meter__slot");
-      slot.addClassName(index < unused ? "mfa-recovery-meter__slot--unused"
-          : "mfa-recovery-meter__slot--used");
+      if (index < unused) {
+        slot.addClassName("mfa-recovery-meter__slot--unused");
+        if (warnLastCode) {
+          slot.getStyle().set("background-color", WARNING_COLOR);
+          slot.getStyle().set("border-color", WARNING_COLOR);
+        }
+      } else {
+        slot.addClassName("mfa-recovery-meter__slot--used");
+      }
       recoveryMeter.add(slot);
     }
     recoveryMeter.getElement().setAttribute("aria-label",

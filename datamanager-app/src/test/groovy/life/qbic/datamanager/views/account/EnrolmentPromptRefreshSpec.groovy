@@ -57,10 +57,17 @@ class EnrolmentPromptRefreshSpec extends Specification {
    * would have looked identical to that mutation.
    */
   private static String afterNavigationBody() {
-    def source = code()
-    int signature = source.indexOf('afterNavigation(')
-    assert signature >= 0 : "no afterNavigation method — the banner cannot notice a change"
-    int open = source.indexOf('{', signature)
+    return methodBody(code(), 'afterNavigation(')
+  }
+
+  /**
+   * The body of the method whose signature contains {@code signature}, so an assertion is about what
+   * that method does rather than about a name appearing somewhere in the file.
+   */
+  private static String methodBody(String source, String signature) {
+    int start = source.indexOf(signature)
+    assert start >= 0 : "no $signature method — the contract has changed"
+    int open = source.indexOf('{', start)
     int depth = 0
     for (int i = open; i < source.length(); i++) {
       if (source.charAt(i) == '{' as char) {
@@ -72,7 +79,7 @@ class EnrolmentPromptRefreshSpec extends Specification {
         }
       }
     }
-    throw new IllegalStateException("unbalanced braces after afterNavigation")
+    throw new IllegalStateException("unbalanced braces after $signature")
   }
 
   def "the banner re-decides when navigation completes, not only when it is attached"() {
@@ -84,6 +91,25 @@ class EnrolmentPromptRefreshSpec extends Specification {
 
     and: "and it re-runs the same decision the attach path uses, so the two cannot disagree"
     afterNavigationBody().contains('refresh()')
+  }
+
+  /**
+   * Attach and after-navigation both fire in the same navigation, attach first. The recovery-code
+   * notice is one-shot, so claiming it on attach meant the following after-navigation refresh found
+   * it already consumed, fell through to the ordinary prompt decision and hid the banner again —
+   * before the state ever reached the browser. The event notice must therefore be claimed only from
+   * the navigation-completed path, never from attach or the shared prompt refresh.
+   */
+  def "the one-shot recovery notice is claimed after navigation, not on attach"() {
+    given:
+    def source = code()
+
+    expect:
+    !methodBody(source, 'onAttach(').contains('showRecoveryCodesLeft')
+    !methodBody(source, 'private void refresh()').contains('showRecoveryCodesLeft')
+
+    and:
+    afterNavigationBody().contains('showRecoveryCodesLeft')
   }
 
   def "the navigation subscription is released when the banner is detached"() {

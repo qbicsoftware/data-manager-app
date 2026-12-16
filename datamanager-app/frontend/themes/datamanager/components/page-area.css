@@ -2023,6 +2023,28 @@ a.project-dataset-footer, a.project-dataset-footer:hover {
   background-color: var(--lumo-contrast-5pct);
 }
 
+/* One or no recovery codes left: the account's break-glass path is running out or already empty.
+   The box border carries the warning, and the last remaining dot takes the same colour. The empty
+   set gets the bolder border, because it is the worse state. */
+.mfa-card--warning {
+  border-color: var(--lumo-warning-color, #e0a33e);
+  border-width: 2px;
+}
+
+.mfa-card--none-left {
+  border-color: var(--lumo-warning-color, #e0a33e);
+  border-width: 3px;
+}
+
+.mfa-card--warning .mfa-recovery-meter__slot--unused {
+  background-color: var(--lumo-warning-color, #e0a33e);
+  border-color: var(--lumo-warning-color, #e0a33e);
+}
+
+.mfa-card--warning .mfa-card__text {
+  color: var(--lumo-warning-text-color, #8a4b00);
+}
+
 .mfa-card__text {
   font-size: var(--lumo-font-size-s);
   color: var(--lumo-secondary-text-color);
@@ -2308,6 +2330,18 @@ a.mfa-recovery-action {
 .mfa-prompt__icon {
   flex: none;
   color: var(--lumo-primary-color);
+}
+
+/* The empty recovery-code set is a warning about the account's last way back in, not an offer, so
+   the prompt takes the same warning palette as the highlighted recovery card. */
+.mfa-prompt--warning {
+  background-color: var(--lumo-warning-color-10pct, #fff4e0);
+  border-color: var(--lumo-warning-color, #e0a33e);
+}
+
+.mfa-prompt--warning .mfa-prompt__icon,
+.mfa-prompt--warning .mfa-prompt__title {
+  color: var(--lumo-warning-text-color, #8a4b00);
 }
 
 .mfa-prompt__text {
