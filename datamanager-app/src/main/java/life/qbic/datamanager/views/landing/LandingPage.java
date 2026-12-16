@@ -29,6 +29,7 @@ import life.qbic.datamanager.views.AppRoutes.ProjectRoutes;
 import life.qbic.datamanager.views.login.LoginLayout;
 import life.qbic.datamanager.views.register.UserRegistrationMain;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -60,12 +61,28 @@ public class LandingPage extends AbstractNewsView implements BeforeEnterObserver
   private final Div leadSlot = new Div();
   private final Div latestMore = new Div();
 
-  public LandingPage(@Autowired NewsService newsService) {
+  /**
+   * Whether this deployment shows news at all. When it does not, no news surface is built: not the
+   * hero's "Latest" panel, not the "What's new" band, and the masthead and footer links to
+   * {@link NewsPage} are not built either (see LandingPageLayout, FooterComponent). An empty panel
+   * with a link to an empty page is still a news surface, which is what the flag promises to remove.
+   */
+  private final boolean newsEnabled;
+
+  public LandingPage(@Autowired NewsService newsService,
+      @Value("${news.enabled:true}") boolean newsEnabled) {
     super(newsService);
+    this.newsEnabled = newsEnabled;
     addClassName("dm-landing");
     leadSlot.addClassName("dm-landing-latest-entry");
     latestMore.addClassName("dm-landing-latest-more");
-    add(hero(), featureSection(), newsSection(), closingSection());
+    // Added one at a time rather than in one call: the news band sits between the feature list and
+    // the closing band and is the only section that depends on a deployment flag.
+    add(hero(), featureSection());
+    if (newsEnabled) {
+      add(newsSection());
+    }
+    add(closingSection());
   }
 
   /**
@@ -122,18 +139,22 @@ public class LandingPage extends AbstractNewsView implements BeforeEnterObserver
             + "way that survives publication."),
         actions);
 
-    Div latest = new Div();
-    latest.addClassName("dm-landing-latest");
-    // An h3, not an h2: this labels the panel, and the hero's real heading is the h1 above it.
-    // As an h2 it also collided with the `.dm-landing-section h2` rule that sizes section
-    // headings, which outranked the eyebrow's own class and rendered "Latest" as a 31px
-    // sentence-case title. The document outline is now h1 -> h3 -> the entry's own h3.
-    H3 latestHeading = new H3("Latest");
-    latestHeading.addClassName("dm-landing-latest-heading");
-    latest.add(latestHeading, leadSlot, latestMore);
-
-    Div heroGrid = new Div(pitch, latest);
+    Div heroGrid = new Div(pitch);
     heroGrid.addClassName("dm-landing-hero-grid");
+
+    if (newsEnabled) {
+      Div latest = new Div();
+      latest.addClassName("dm-landing-latest");
+      // An h3, not an h2: this labels the panel, and the hero's real heading is the h1 above it.
+      // As an h2 it also collided with the `.dm-landing-section h2` rule that sizes section
+      // headings, which outranked the eyebrow's own class and rendered "Latest" as a 31px
+      // sentence-case title. The document outline is now h1 -> h3 -> the entry's own h3.
+      H3 latestHeading = new H3("Latest");
+      latestHeading.addClassName("dm-landing-latest-heading");
+      latest.add(latestHeading, leadSlot, latestMore);
+      heroGrid.add(latest);
+    }
+
     hero.add(inner(heroGrid));
     return hero;
   }
@@ -271,6 +292,10 @@ public class LandingPage extends AbstractNewsView implements BeforeEnterObserver
    */
   @Override
   protected void render(NewsFeed feed) {
+    if (!newsEnabled) {
+      // Nothing was built to render into; the empty feed is the answer.
+      return;
+    }
     leadSlot.removeAll();
     latestMore.removeAll();
     if (feed == null || feed.isEmpty()) {

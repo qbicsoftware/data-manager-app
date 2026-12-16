@@ -18,6 +18,7 @@ import life.qbic.datamanager.views.login.LoginLayout;
 import life.qbic.datamanager.views.register.UserRegistrationMain;
 import life.qbic.datamanager.views.general.footer.FooterComponent;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 
 /**
  * <b> The landing page that allows logging in for the user. </b>
@@ -32,14 +33,21 @@ public class LandingPageLayout extends DataManagerLayout implements RouterLayout
   private static final long serialVersionUID = 8899881833038660866L;
   private final Div landingPageContent = new Div();
   private final LandingPageTitleAndLogo landingPageTitleAndLogo = new LandingPageTitleAndLogo();
+  /**
+   * Whether this deployment shows news. The masthead's link is built from the same flag the landing
+   * page and the footer read, so switching news off does not leave a link to an empty page behind.
+   */
+  private final boolean newsEnabled;
   private RouterLink login;
   private RouterLink register;
 
   public LandingPageLayout(@Autowired LandingPageHandlerInterface handlerInterface,
       @Autowired FooterComponent footerComponent,
-      @Autowired AnnouncementService announcementService) {
+      @Autowired AnnouncementService announcementService,
+      @Value("${news.enabled:true}") boolean newsEnabled) {
 
     super(Objects.requireNonNull(footerComponent), announcementService);
+    this.newsEnabled = newsEnabled;
     Objects.requireNonNull(handlerInterface);
     addClassName("landing-page-layout");
     //CSS class hosting the background image for all our landing pages
@@ -87,8 +95,14 @@ public class LandingPageLayout extends DataManagerLayout implements RouterLayout
     // Its own class, NOT "navbar-title". That class styles the brand mark, so reusing it made this
     // link render at brand weight and brand colour -- a stray second title rather than a nav link.
     // See .navbar-news-link in navbar.css.
-    RouterLink news = new RouterLink("What's new", NewsPage.class);
-    news.addClassName("navbar-news-link");
+    //
+    // Built only when this deployment has news. The layout serves eleven routes, so a link left
+    // here on a deployment with news switched off is a link to an empty page on all of them.
+    RouterLink news = null;
+    if (newsEnabled) {
+      news = new RouterLink("What's new", NewsPage.class);
+      news.addClassName("navbar-news-link");
+    }
 
     /*
      * "Contact" scrolls to the closing band on this page; it does not navigate.
@@ -135,7 +149,11 @@ public class LandingPageLayout extends DataManagerLayout implements RouterLayout
     }
     login.addClassName("primary");
 
-    HorizontalLayout loggedOutButtonLayout = new HorizontalLayout(news, contact, register, login);
+    HorizontalLayout loggedOutButtonLayout = new HorizontalLayout();
+    if (news != null) {
+      loggedOutButtonLayout.add(news);
+    }
+    loggedOutButtonLayout.add(contact, register, login);
     loggedOutButtonLayout.addClassName("button-layout-spacing");
 
     return loggedOutButtonLayout;

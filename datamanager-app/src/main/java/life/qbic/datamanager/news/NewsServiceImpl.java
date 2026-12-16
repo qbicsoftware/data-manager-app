@@ -34,6 +34,9 @@ import tools.jackson.databind.ObjectMapper;
  * </ol>
  * A visitor never learns which of the three they are looking at: a feed outage is a log line, not a
  * banner, not an empty page, not a stack trace.
+ * <p>
+ * {@code news.enabled=false} is outside that contract: it is the operator saying the product has no
+ * news, so this service serves an empty feed and loads neither the snapshot nor the remote feed.
  *
  * @since 1.20.5
  */
@@ -53,7 +56,6 @@ public class NewsServiceImpl implements NewsService {
   private final URI feedUri;
   private final Duration initialDelay;
   private final Duration refreshInterval;
-  private final boolean enabled;
 
   /** Last good feed; never null. Volatile because the refresh happens off the UI threads. */
   private volatile NewsFeed latest;
@@ -68,7 +70,19 @@ public class NewsServiceImpl implements NewsService {
     this.feedUri = feedUrl == null || feedUrl.isBlank() ? null : URI.create(feedUrl);
     this.initialDelay = Objects.requireNonNull(initialDelay);
     this.refreshInterval = Objects.requireNonNull(refreshInterval);
-    this.enabled = enabled;
+    if (!enabled) {
+      /*
+       * The flag means "no news", not "no fetching". Loading the snapshot here anyway is what
+       * made NEWS_ENABLED=false useless: the entries still rendered, on the landing page and on
+       * /news, because a disabled fetch had no effect on what current() returned. Nothing is
+       * loaded, nothing is fetched, and the empty feed is what every view renders.
+       */
+      this.latest = NewsFeed.empty();
+      // Seeded with the empty feed, so a subscriber gets an answer instead of waiting.
+      sink.tryEmitNext(latest);
+      log.info("News is disabled (news.enabled=false); serving an empty feed");
+      return;
+    }
     this.latest = loadFallback();
     // Seed the replay sink so a subscriber that arrives before the first refresh still sees the
     // bundled snapshot instead of waiting for an interval to elapse.
@@ -87,8 +101,8 @@ public class NewsServiceImpl implements NewsService {
   }
 
   private void startRefreshing() {
-    if (!enabled || feedUri == null) {
-      log.info("News feed is disabled or has no URL; serving the bundled snapshot");
+    if (feedUri == null) {
+      log.info("No news feed URL configured; serving the bundled snapshot");
       return;
     }
     Flux.interval(initialDelay, refreshInterval)

@@ -30,7 +30,7 @@ news.refresh-interval=${NEWS_REFRESH_INTERVAL:1h}
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NEWS_ENABLED` | `true` | `false` removes every news surface. The landing page hero and `/news` render as if there were no entries |
+| `NEWS_ENABLED` | `true` | `false` removes every news surface: the landing page's hero panel and "What's new" band, the masthead and footer links, and `/news` itself render as if no entry existed. Neither the bundled snapshot nor the remote feed is read |
 | `NEWS_FEED_URL` | *(empty)* | Absolute URL of the generated `index.json`. **Empty is a supported mode** — see below |
 | `NEWS_INITIAL_DELAY` | `0s` | Delay before the first fetch |
 | `NEWS_REFRESH_INTERVAL` | `1h` | How often to re-read the feed |
@@ -88,7 +88,8 @@ network-isolated instance is expected to run.
 |---|---|
 | Only old entries, log shows a fetch failure | `NEWS_FEED_URL` unset, wrong, or egress blocked. The snapshot is being served |
 | A newly merged announcement is missing | the refresh interval has not elapsed (`1h` by default); a restart forces a fetch |
-| Landing page looks empty | `NEWS_ENABLED=false`, or the feed and snapshot are both empty |
+| Landing page has no news panel at all | `NEWS_ENABLED=false` — expected, and the masthead and footer links are gone too |
+| Hero panel says "No news yet" | the feed and the bundled snapshot are both empty. `/news` says the same |
 | Entry missing from `/news` but present in the feed file | the entry is malformed and was dropped — check the application log for the entry's slug. `slug`, `date`, `title` and `html` are required |
 | "Published at" link 404s | the entry's `url` points somewhere the site does not publish. The feed is generated, so this means a stale local feed rather than a site fault |
 
