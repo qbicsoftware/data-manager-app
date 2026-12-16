@@ -1,6 +1,6 @@
 # Migration: Next release
 
-**Current pom version:** 1.20.5
+**Current pom version:** 1.20.6
 **Target release version:** TBD *(renamed to `released/v<version>.md` at release cut)*
 **Status:** under development
 
@@ -12,8 +12,8 @@
 
 For the migration documentation structure, see [`README.md`](README.md).
 
-> **Carried over from v1.20.5 — not yet satisfied.** These were explicitly deferred by
-> [`released/v1.20.5.md`](released/v1.20.5.md) and nothing here changes them. Do not treat their
+> **Carried over from v1.20.6 — not yet satisfied.** These were explicitly deferred by
+> [`released/v1.20.6.md`](released/v1.20.6.md) and nothing here changes them. Do not treat their
 > absence as a gap in the next release until the owning issue says otherwise.
 >
 > - **`FEAT-AUTH-FLOWS-05` / #1683** — ORCID-only accounts still have
@@ -40,7 +40,7 @@ For the migration documentation structure, see [`README.md`](README.md).
 
 | # | Script | Description | Risk |
 |---|---|---|---|
-| — | *(no schema changes yet)* | v1.20.5 added no tables, columns, indexes or views; its guide is [`released/v1.20.5.md`](released/v1.20.5.md). | — |
+| — | *(no schema changes yet)* | No migrations recorded for the upcoming release; v1.20.6 added no tables, columns, indexes or views (see [`released/v1.20.6.md`](released/v1.20.6.md)). | — |
 
 Each row links to its incremental script. The sections below expand each entry
 with apply / verify / rollback detail.
