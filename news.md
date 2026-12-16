@@ -31,6 +31,11 @@ news.initial-delay=0s
 news.refresh-interval=1h
 ```
 
+`news.enabled=false` means there is no news: no entry is served (neither the
+snapshot nor the feed is read), and the landing page, the masthead and the footer
+build no news surface at all. It is a deployment decision, not an outage mode —
+see [`docs/operations/news-feed.md`](docs/operations/news-feed.md).
+
 With no `news.feed.url` the application serves the bundled snapshot and says so in
 the log. In the mock-up, `run.sh` starts `scripts/mockup/feed-server.js` on port
 48099 and passes `NEWS_FEED_URL` plus a 30-second refresh interval, so editing
@@ -79,13 +84,29 @@ dropped with a warning rather than shown half-empty. `date` is ISO-8601.
 | `scripts/mockup/news-feed.json` | what the mock-up serves; the file you edit to test a change live |
 | `datamanager-app/src/main/resources/news/news-fallback.json` | bundled in the jar; served when the feed is unreachable or before the first refresh |
 
+The snapshot is a copy of the published `index.json`, not a separate document:
+
+```sh
+curl -fsS https://qbicsoftware.github.io/rdm-news/index.json \
+  -o datamanager-app/src/main/resources/news/news-fallback.json
+```
+
+```sh
+python3 scripts/check-news-snapshot.py
+```
+
+fails when the snapshot and the mock-up file disagree, when an entry in either file
+cannot render, when the bundled snapshot carries a draft, or when the snapshot and
+the live `index.json` disagree about a slug, date, title or url. `.github/workflows/news-feed-drift.yml`
+runs it on every pull request and weekly, because the snapshot ages when the news is
+published, not when this repository changes.
+
 ```sh
 node scripts/news/check-feeds.js
 ```
 
-fails when they disagree, when a slug is duplicated or not URL-safe, when an entry
-in either file cannot render, when the bundled snapshot carries a draft, or when a
-`url` points somewhere unreachable. `run.sh` runs it and warns, but still starts:
+is the content repository's own check of the same two files, with the static-site
+rules added. `run.sh` runs it and warns, but still starts:
 the mock-up is for looking at, not for gating. A drift here is silent by
 construction, because the bundled snapshot is visible only for the first refresh
 interval or during an outage.

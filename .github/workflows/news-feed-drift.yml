@@ -1,0 +1,32 @@
+name: News snapshot drift
+
+# The jar ships a snapshot of the news feed so a cold start without network still renders
+# something. Nothing regenerates it on its own, and PR #1777 showed what that costs: two
+# announcements in the snapshot had never been published. This job is the regeneration
+# reminder, and it runs on a schedule as well as on changes, because the drift appears
+# when the news is published, not when this repository changes.
+
+on:
+  pull_request:
+    types:
+      - opened
+      - ready_for_review
+  push:
+    branches:
+      - '**'
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the bundled snapshot against the mock-up and the live feed
+        run: python3 scripts/check-news-snapshot.py

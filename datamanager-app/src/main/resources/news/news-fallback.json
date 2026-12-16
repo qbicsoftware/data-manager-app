@@ -2,43 +2,23 @@
   "posts": [
     {
       "slug": "pinned-projects",
-      "date": "2026-02-14",
-      "release": "1.20",
+      "date": "2026-09-17",
+      "release": "",
+      "category": "Projects",
       "title": "Pin the projects you work on every day",
-      "summary": "Six projects, one row, no search. Pinning keeps your current projects at the top of the overview.",
-      "url": "https://qbicsoftware.github.io/rdm-news/pinned-projects",
-      "html": "<p>The project list has grown long enough that finding the same three projects every morning became work. You can now pin up to six projects; they appear in a row above the list, most recently pinned first.</p><p>Pin a project from the pin control on its card. Removing the pin takes the project out of the row. A seventh pin is refused and tells you the limit, instead of silently doing nothing.</p><h3>Where to find it</h3><p>Open <code>Projects</code> and look above the list controls.</p>",
-      "category": "Projects"
-    },
-    {
-      "slug": "associated-datasets",
-      "date": "2026-01-27",
-      "release": "1.19",
-      "title": "Datasets that stay in their repository",
-      "summary": "Link a dataset held in an institutional repository to your project, and it shows up where the project data lives.",
-      "url": "https://qbicsoftware.github.io/rdm-news/associated-datasets",
-      "html": "<p>Not every dataset belongs in the Data Manager. Large raw archives often stay in an institutional repository, and until now the link between them and the project existed only in email.</p><p>You can now associate such a dataset with a project: the Data Manager keeps the identifier, the access conditions and the synchronisation state, and points you to the repository for the files themselves.</p>",
-      "category": "Data and repositories"
-    },
-    {
-      "slug": "project-sharing",
-      "date": "2026-01-12",
-      "release": "1.19",
-      "title": "Share a project without sharing your account",
-      "summary": "Project roles decide who reads, writes and downloads. Invite collaborators from the project itself.",
-      "url": "https://qbicsoftware.github.io/rdm-news/project-sharing",
-      "html": "<p>Collaborators can now be added to a project with a role: read, write or download access, or full project management. Roles are visible in one roster, and changing a role takes effect immediately.</p><p>Removing yourself from a project you manage is possible as well — you no longer need an administrator for that.</p>",
-      "category": "Collaboration"
+      "summary": "Six projects, one row, above the list. Pinning keeps the projects you are actually working on where you can reach them.",
+      "url": "https://qbicsoftware.github.io/rdm-news/pinned-projects/",
+      "html": "<p>The project list has grown long enough that finding the same three projects every morning became work. A search you repeat daily is not a feature; it is a chore with a keyboard.</p><h2>Six projects, one row</h2><p>Pin up to six projects and they appear as a row above the list, most recently pinned first. The row is yours alone: a pin is a note to yourself, and it never grants or reveals a project you could not already open.</p><p>The row stays put while you search, sort or page the list below, so it works as a shelf rather than as part of the results.</p><h2>Pinning and unpinning</h2><p>Every project card has a menu in its top-right corner offering either <strong>Pin project</strong> or <strong>Unpin project</strong>, depending on what you have done. A pinned card also shows a small pin next to that menu. Each card in the pinned row carries the same menu, so a project can be taken off the shelf without hunting for it again.</p><p>A seventh pin is refused and says so: <em>&ldquo;You can pin up to 6 projects. Unpin one to pin another.&rdquo;</em> Nothing you pinned before is quietly dropped to make room.</p><h2>When a project moves out of reach</h2><p>If you lose access to a project you pinned, its card stays where it was and is marked <strong>No access</strong>, showing the code and title it had when you pinned it. It stays removable, so a project you can no longer open cannot hold one of your six places forever.</p><h2>Where to find it</h2><p>Open <strong>Projects</strong> and look above the list controls. If you have pinned nothing, the row is not there at all, and the page is exactly what it was before.</p>"
     },
     {
       "slug": "sample-batch-upload",
-      "date": "2025-12-08",
-      "release": "1.18",
-      "title": "Register a sample batch from one spreadsheet",
-      "summary": "Upload the XLSX you already keep, map its columns once, and register the whole batch.",
-      "url": "https://qbicsoftware.github.io/rdm-news/sample-batch-upload",
-      "html": "<p>Sample registration accepts an XLSX file directly: you map the spreadsheet's columns to the expected sample metadata, see the parsed rows before anything is written, and register the batch in one step.</p>",
-      "category": "Sample registration"
+      "date": "2026-02-20",
+      "release": "",
+      "category": "Sample registration",
+      "title": "Register a run of samples from one spreadsheet",
+      "summary": "Upload the sheet you already keep, check the parsed rows, and register the whole run at once instead of one sample at a time.",
+      "url": "https://qbicsoftware.github.io/rdm-news/sample-batch-upload/",
+      "html": "<p>Registering a plate of samples by hand meant retyping values that already existed in a spreadsheet, and every retyped column is a place to introduce a mistake.</p><h2>The sheet is the input</h2><p>Sample registration accepts a spreadsheet directly. You download the template for the kind of sample you are registering, fill it in the way you already keep your records, and upload it. Its columns are matched to the sample metadata the Data Manager expects, so a sheet that does not fit says which column is missing or wrong rather than registering half a batch.</p><p>You see the parsed rows before anything is written. Nothing is registered until you confirm, so a misread column is caught while it is still a sheet on your screen.</p><h2>Batch is a column, not a step</h2><p>Samples are registered inside the experiment they belong to, and the batch a sample came from is one of its columns. There is no separate batch to create first and no batch to keep in step afterwards.</p><h2>Editing and removing work the same way</h2><p>Select the samples in the list, download a pre-filled sheet of exactly those rows, change what needs changing, and upload it back. Removing samples is the same selection and a single action.</p><h2>Where to find it</h2><p>Inside a project, open an experiment and choose <strong>Samples</strong>. Registration, export, edit and delete all live there.</p>"
     }
   ]
 }
