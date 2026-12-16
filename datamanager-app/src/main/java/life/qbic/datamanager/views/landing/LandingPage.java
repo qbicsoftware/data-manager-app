@@ -11,6 +11,8 @@ import com.vaadin.flow.component.html.ListItem;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.html.UnorderedList;
+import com.vaadin.flow.router.AfterNavigationEvent;
+import com.vaadin.flow.router.AfterNavigationObserver;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.PageTitle;
@@ -55,7 +57,34 @@ import org.springframework.security.core.context.SecurityContextHolder;
 @PageTitle("Data Manager")
 @AnonymousAllowed
 @UIScope
-public class LandingPage extends AbstractNewsView implements BeforeEnterObserver {
+public class LandingPage extends AbstractNewsView implements BeforeEnterObserver,
+    AfterNavigationObserver {
+
+  /**
+   * The query parameter the masthead's "Contact" link uses to ask this page to scroll to the
+   * contact band.
+   * <p>
+   * A query parameter rather than {@code #contact}, because a fragment is never sent to the server
+   * and this page has to be told to scroll: the layout serves eleven routes, and a fragment link
+   * clicked from {@code /news} addresses an element that exists only here. See
+   * {@code LandingPageLayout#contactHref}.
+   */
+  public static final String CONTACT_PARAMETER = "contact";
+
+  /** The closing band, kept so the contact link can scroll to it after this page has loaded. */
+  private Div closingSection;
+
+  /** Set by {@code beforeEnter}, consumed once by {@code afterNavigation}. */
+  private boolean pendingContactScroll;
+
+  /**
+   * Whether a jump to the contact band is still owed. Package-private for the spec: the behaviour at
+   * stake is "the request is honoured once, then forgotten", and observing it through a stubbed
+   * {@code scrollIntoView} would test the stub instead.
+   */
+  boolean isContactScrollPending() {
+    return pendingContactScroll;
+  }
 
   /** The newest entry, in the hero. Cleared on refresh so it never repeats itself. */
   private final Div leadSlot = new Div();
@@ -257,14 +286,17 @@ public class LandingPage extends AbstractNewsView implements BeforeEnterObserver
   private Component closingSection() {
     Div section = new Div();
     /*
-     * An id, so the masthead's "Contact" link has somewhere to go.
+     * An id, so the band is still addressable directly (a mail, a support answer, #contact pasted
+     * into a chat) even though the masthead link no longer relies on a fragment.
      *
      * Same idiom as the "features" and "news" sections above: a stable id on the section, not on a
-     * child, so the link lands at the start of the block rather than in the middle of it.
+     * child, so a fragment lands at the start of the block rather than in the middle of it.
      */
     section.setId("contact");
     section.addClassName("dm-landing-section");
     section.addClassName("dm-landing-closing");
+    // Remembered so afterNavigation can scroll to it when the masthead's Contact link asked for it.
+    this.closingSection = section;
     Div body = new Div();
     body.add(new H2("Not sure whether it fits your study?"));
     body.add(new Paragraph(
@@ -320,6 +352,39 @@ public class LandingPage extends AbstractNewsView implements BeforeEnterObserver
   public void beforeEnter(BeforeEnterEvent event) {
     if (isAuthenticated()) {
       event.rerouteTo(ProjectRoutes.PROJECTS);
+      return;
+    }
+    /*
+     * The masthead's "Contact" link arrives here as ?contact=1 rather than as #contact, because a
+     * fragment is not transmitted to the server and cannot be observed by a view. Without this the
+     * reader is sent to the landing page with the contact band ~1500px below the fold, which is
+     * where the old #contact link left them whenever they were not already here.
+     *
+     * Recorded now, acted on in afterNavigation below: beforeEnter runs before this view's elements
+     * are in the browser, so a scroll issued here would be dropped.
+     */
+    pendingContactScroll = event.getLocation().getQueryParameters()
+        .getParameters().containsKey(CONTACT_PARAMETER);
+  }
+
+  /**
+   * Scrolls to the contact band when the masthead link asked for it.
+   * <p>
+   * {@code afterNavigation}, not {@code onAttach}: this view is {@code @UIScope}, so clicking
+   * "Contact" while already on the landing page changes only the query parameters. Flow reuses the
+   * instance and calls {@code beforeEnter}, but {@code onAttach} never runs -- so an attach hook
+   * would miss the one case a reader is most likely to hit. This hook fires exactly once per
+   * navigation, whether the instance is new or reused.
+   */
+  @Override
+  public void afterNavigation(AfterNavigationEvent event) {
+    if (!pendingContactScroll) {
+      return;
+    }
+    // Consumed here, not left set, so a later re-entry cannot drag a reader who has since moved.
+    pendingContactScroll = false;
+    if (closingSection != null) {
+      closingSection.scrollIntoView();
     }
   }
 

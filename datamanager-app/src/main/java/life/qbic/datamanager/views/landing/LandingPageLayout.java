@@ -6,8 +6,10 @@ import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.router.PageTitle;
+import com.vaadin.flow.router.RouteConfiguration;
 import com.vaadin.flow.router.RouterLayout;
 import com.vaadin.flow.router.RouterLink;
+import com.vaadin.flow.server.VaadinService;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import java.io.Serial;
 import java.util.Objects;
@@ -105,24 +107,28 @@ public class LandingPageLayout extends DataManagerLayout implements RouterLayout
     }
 
     /*
-     * "Contact" scrolls to the closing band on this page; it does not navigate.
+     * "Contact" takes the reader to the closing band on the landing page, from wherever they are.
      *
-     * That band sits below the feature list and the news teaser, so it is off-screen on any normal
+     * That band sits below the feature list and the news band, so it is off-screen on any normal
      * viewport. A reader who wants to ask a question had no way to learn the contact block is one
      * band further down.
      *
-     * It is an ordinary Anchor with href="#contact" and NO click handler. Fragment navigation is
-     * enough: the scroll container is vaadin-app-layout's shadow-DOM `part="content"` (measured:
-     * overflow-y auto, 1679px of content in 883px), and the browser scrolls ancestors to reveal a
-     * targeted element by itself. Adding a scrollIntoView handler would duplicate what the platform
-     * already does, and would be the sixth place in this file where a simple link is reimplemented
-     * in Java.
+     * WHY THIS IS A QUERY PARAMETER AND NOT href="#contact". The old anchor was href="#contact",
+     * which a browser resolves against the page the reader is on, and this layout serves eleven
+     * routes. On the landing page it worked. From /news or a news entry the click set a fragment on
+     * a page with no #contact element, so the control silently did nothing -- which is the bug this
+     * fixes.
      *
-     * The main soft-jump caveat: `html { scroll-behavior: smooth }` is not set, so this jumps rather
-     * than glides. That is deliberate -- smooth scrolling is motion the reader did not ask for, and
-     * it fights prefers-reduced-motion unless wrapped in a media query.
+     * A fragment cannot fix it either. Fragments are never sent to the server, so the landing page
+     * cannot know it should scroll, and a click that navigates client-side leaves the browser no
+     * element to jump to: Vaadin builds the DOM after the initial load. A query parameter does reach
+     * the server, so the landing page can act on it. See LandingPage#beforeEnter and
+     * LandingPage#afterNavigation.
+     *
+     * It stays a plain Anchor with a real href, so middle-click, open-in-new-tab and a reader's
+     * link-hover preview all do something sensible without any JavaScript.
      */
-    Anchor contact = new Anchor("#contact", "Contact");
+    Anchor contact = new Anchor(contactHref(), "Contact");
     contact.addClassName("navbar-news-link");
 
     /*
@@ -157,6 +163,47 @@ public class LandingPageLayout extends DataManagerLayout implements RouterLayout
     loggedOutButtonLayout.addClassName("button-layout-spacing");
 
     return loggedOutButtonLayout;
+  }
+
+  /**
+   * The address the masthead's "Contact" link points at: the landing page, asking it to scroll to
+   * the contact band. See the comment at the link itself for why this is not a fragment.
+   * <p>
+   * Absolute from the context path, not relative. Vaadin emits {@code <base href=".">}, which the
+   * browser resolves against the current document, so a relative href means different things on
+   * {@code /news} and {@code /news/pinned-projects}; measured while fixing this, {@code ./
+   * ?contact=1} from a news entry resolved to {@code /news/?contact=1}. The context path is what
+   * the application actually lives under, so it is read from the current request.
+   * <p>
+   * Package-private rather than private so the spec can pin it: this is the one thing that must not
+   * quietly become a fragment again, and a spec that re-derived the formula would pin the test
+   * rather than the behaviour.
+   */
+  static String contactHref() {
+    return contactHref(contextPath(), RouteConfiguration.forSessionScope().getUrl(LandingPage.class));
+  }
+
+  /**
+   * The same address from its two inputs, so the joining can be asserted without a live session.
+   * <p>
+   * {@code getUrl} returns an empty string when the landing page is the context root, which is the
+   * common case, so the slash is written explicitly: the result must be {@code /?contact=1} and
+   * {@code /prefix/?contact=1}, never a bare {@code ?contact=1}, which would address the page the
+   * reader is already on -- the defect in its original form.
+   */
+  static String contactHref(String contextPath, String landingRoute) {
+    String prefix = contextPath.endsWith("/") ? contextPath.substring(0, contextPath.length() - 1)
+        : contextPath;
+    String route = landingRoute.isEmpty() ? "" : "/" + landingRoute;
+    return prefix + route + "/?" + LandingPage.CONTACT_PARAMETER + "=1";
+  }
+
+  /**
+   * The context path the application is served under, or empty when there is no current request.
+   */
+  private static String contextPath() {
+    var request = VaadinService.getCurrentRequest();
+    return request == null ? "" : request.getContextPath();
   }
 
   /**
