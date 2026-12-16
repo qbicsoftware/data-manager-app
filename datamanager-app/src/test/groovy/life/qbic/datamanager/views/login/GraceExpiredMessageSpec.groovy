@@ -79,13 +79,27 @@ class GraceExpiredMessageSpec extends Specification {
     given:
     def expired = methodBody(SecondFactorView, 'showGraceExpired')
 
-    expect: 'it says the window passed and a factor is now required'
+    expect: 'it says the window passed and the user has been signed out'
     expired.toLowerCase().contains('enrolment window')
     expired.toLowerCase().contains('passed')
+    expired.toLowerCase().contains('signed out')
 
-    and: 'it offers the one recovery path that exists, without implying e-mail proves identity'
-    expired.contains('reenrolmentService')
-    expired.toLowerCase().contains('identity verification')
+    and: 'it offers no self-service recovery path, because a compromised mailbox must not suffice'
+    !expired.contains('reenrolmentService')
+    !expired.toLowerCase().contains('one-time link')
+    !expired.toLowerCase().contains('e-mail me a setup link')
+
+    and: 'it asks the user to contact support and arrange identity verification'
+    expired.contains('contactEmail')
+    expired.contains('mailto:')
+    expired.toLowerCase().contains('appointment')
+    expired.toLowerCase().contains('verify your identity')
+
+    and: 'it hides the challenge and recovery-code controls'
+    expired.contains('codeSection.setVisible(false)')
+    expired.contains('recoverySection.setVisible(false)')
+    expired.contains('links.setVisible(false)')
+    expired.contains('noFactorLeft.setVisible(false)')
 
     and: 'it no longer sends users to an administrator who has no such button'
     !expired.toLowerCase().contains('ask an administrator')
@@ -99,6 +113,9 @@ class GraceExpiredMessageSpec extends Specification {
 
     expect:
     view.contains('showGraceExpired')
+
+    and: 'the view no longer injects the mailbox re-enrolment service'
+    !view.contains('MfaReenrolmentService')
 
     and: 'the message path does not depend on `pending` having been assigned'
     def expired = methodBody(SecondFactorView, 'showGraceExpired')

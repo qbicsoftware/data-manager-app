@@ -151,9 +151,12 @@ public sealed interface MfaGateDecision
    * The policy is {@link MfaPolicyMode#REQUIRED}, the account has no factor, and the window has run
    * out.
    *
-   * <p>Deny, and offer recovery: the mailbox-proof re-enrolment link, or a recovery code if one exists
-   * (an account that never enrolled has no codes — that is what makes the link the primary path here).
-   * The deadline is carried so the message can state it without another lookup.</p>
+   * <p>Deny and sign the user out. Because the password was known while no second factor protected
+   * the account, the application cannot rule out that the e-mail address and password were
+   * compromised. There is no self-service recovery path (an account that never enrolled has no
+   * recovery codes): the user must contact support from the account's e-mail address and arrange an
+   * appointment to verify their identity. The deadline is carried so the outcome remains traceable
+   * without another lookup.</p>
    *
    * @param graceUntil the deadline that has passed
    */
