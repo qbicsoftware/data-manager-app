@@ -134,6 +134,20 @@ h2_jar() {
   return 1
 }
 
+# --- the feed files must agree ------------------------------------------------
+# Two copies of the same content exist: this one, served so a change can be watched
+# live, and the snapshot bundled in the jar so a cold start renders something. Nothing
+# forces them to agree and they had already drifted. The bundled copy is only visible
+# for the first refresh interval or when the feed is unreachable, so a wrong one is
+# silent -- which is exactly the kind of wrong that survives to production.
+if [ -f "$REPO/scripts/news/check-feeds.js" ] && command -v node >/dev/null 2>&1; then
+  if ! node "$REPO/scripts/news/check-feeds.js" >/dev/null 2>&1; then
+    echo "==> the news feed files disagree; run: node scripts/news/check-feeds.js"
+    node "$REPO/scripts/news/check-feeds.js" | sed 's/^/    /' | head -8
+    echo "    starting anyway -- the mock-up is for looking at, not for gating"
+  fi
+fi
+
 # --- stopping an earlier run -------------------------------------------------
 # The previous run records what it started. Do NOT rediscover processes by port
 # with "lsof -ti:PORT": on this platform Tomcat binds an IPv6 socket (netstat
@@ -190,6 +204,7 @@ stop_recorded() {
 # Shared by --stop, the startup path and the exit trap.
 stop_all() {
   stop_recorded "$WORK/proxy.pid" "session proxy"
+  stop_recorded "$WORK/feed.pid" "news feed"
   stop_recorded "$WORK/app.pid" "application"
   for stale in "$WORK"/db-*.lock.db; do
     [ -e "$stale" ] || continue
@@ -366,34 +381,59 @@ if [ "$REBUILD" = 1 ] || [ ! -f "$JAR" ]; then
       -Dsigstore.skip=true -P '!sigcheck' install )
 fi
 
-set -a
-DATAMANAGER_VAULT_KEY=$VAULT_PASS
-DATAMANAGER_VAULT_ENTRY_PASSWORD=$VAULT_PASS
-DATAMANAGER_VAULT_PATH="$WORK/keystore.p12"
-# Embedded broker: the app ships artemis-jms-server, so no external one is needed.
-ARTEMIS_MODE=embedded
-ARTEMIS_BROKER_URL=tcp://127.0.0.1:61616
-ARTEMIS_USER=mockup
-ARTEMIS_PASSWORD=mockup
-# Mail is never delivered in the mock-up; the addresses only have to parse.
-MAIL_HOST=127.0.0.1
-MAIL_USERNAME=mockup
-MAIL_PASSWORD=mockup
-ROR_CLIENT_ID=mockup
-OPENBIS_USER_NAME=mockup
-OPENBIS_USER_PASSWORD=mockup
-# The production defaults (Secure, Domain=de.uni-tuebingen.qbic) make a browser
-# silently drop the session cookie on http://localhost. Both must be overridden.
-SESSION_COOKIE_SECURE=false
-SESSION_COOKIE_DOMAIN=''
-# The application expires sessions after 30 minutes by default. That is right for
-# a deployment and wrong for a mock-up: come back to the tab after lunch and the
-# next navigation re-runs the view against an expired session, which surfaces as
-# "Insufficient rights / Error code 500" rather than as a login prompt. Longer
-# timeout so a UI review is not interrupted by an expiry mid-flow.
-SESSION_TIMEOUT=12h
-SESSION_COOKIE_MAX_AGE=12h
-set +a
+# --- news feed --------------------------------------------------------------
+# The landing page reads its news from a JSON feed published outside this
+# release cycle. In a deployment that is a content repository; here it is one
+# file on disk, served by feed-server.js, so editing an announcement is
+# editing a file -- no rebuild, no restart. The file is seeded from the jar's
+# own snapshot so the live feed and the bundled fallback start identical.
+#
+# The refresh interval is seconds rather than the production hour: a rehearsal
+# is not an hour long, and the point is to watch the change arrive.
+FEED_FILE=${DM_MOCKUP_NEWS_FEED:-$REPO/scripts/mockup/news-feed.json}
+FEED_PORT=${DM_MOCKUP_FEED_PORT:-48099}
+if [ -f "$FEED_FILE" ]; then
+  # The feed port must be OURS. A leftover server on it answers 200 and serves a
+  # file this run never wrote, so an edit made here would be invisible while the
+  # log said the feed was reachable -- the same class of silent wrong answer the
+  # app and proxy ports are already guarded against.
+  feed_holder=$(pid_on_port "$FEED_PORT")
+  if [ -n "$feed_holder" ]; then
+    case "$feed_holder" in
+      *[!0-9]*) : ;;
+      *)
+        echo "==> port $FEED_PORT is held by pid $feed_holder; stopping it"
+        kill -TERM "$feed_holder" 2>/dev/null || true
+        for _ in $(seq 1 10); do
+          kill -0 "$feed_holder" 2>/dev/null || break
+          sleep 0.5
+        done
+        kill -0 "$feed_holder" 2>/dev/null && kill -9 "$feed_holder" 2>/dev/null || true
+        ;;
+    esac
+  fi
+  node "$REPO/scripts/mockup/feed-server.js" \
+    --file "$FEED_FILE" --port "$FEED_PORT" > "$WORK/feed.log" 2>&1 &
+  echo $! > "$WORK/feed.pid"
+  # Wait for it: the application fetches immediately at start-up, and a feed
+  # that is not listening yet would be reported as unreachable on the first try.
+  for _ in $(seq 1 20); do
+    curl -s -o /dev/null -m 2 "http://127.0.0.1:$FEED_PORT/index.json" && break
+    sleep 0.2
+  done
+  NEWS_FEED_URL_VALUE="http://127.0.0.1:$FEED_PORT/index.json"
+else
+  # No feed file: say so, rather than leaving the reader wondering why the
+  # landing page shows the bundled snapshot.
+  echo "==> no news feed file at $FEED_FILE; the landing page serves the bundled snapshot"
+  NEWS_FEED_URL_VALUE=""
+fi
+
+# The environment, shared with dev.sh. It diverged three times when each launcher carried its
+# own copy. NEWS_FEED_URL_VALUE was decided above, so it is passed through rather than read
+# from the environment here.
+. "$(dirname "$0")/env.sh"
+mockup_export_environment
 
 # TempDirectory resolves "./tmp" against the working directory and fails the
 # context if it is missing, so the app has to be started from a directory that
@@ -561,8 +601,14 @@ else
     echo "  application  http://localhost:$PORT   (NOT authenticated -- check $WORK/proxy.log)"
   fi
   echo "  direct       http://localhost:$APP_PORT   (login form)"
+  if [ -n "$NEWS_FEED_URL_VALUE" ]; then
+    echo "  news feed    $NEWS_FEED_URL_VALUE   (edit $FEED_FILE)"
+  else
+    echo "  news feed    bundled snapshot only"
+  fi
   echo "  log          $WORK/mockup.log"
   echo "  proxy log    $WORK/proxy.log"
+  [ -n "$NEWS_FEED_URL_VALUE" ] && echo "  feed log     $WORK/feed.log"
 fi
 
 # Repeat any port change here. Announced mid-run it scrolls past, and the

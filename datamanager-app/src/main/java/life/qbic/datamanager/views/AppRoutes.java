@@ -13,6 +13,27 @@ public class AppRoutes {
   private AppRoutes() {}
 
   /**
+   * The public product landing page: what the Data Manager is, and what shipped recently. Served to
+   * anonymous visitors only; a signed-in user is rerouted to the project overview.
+   */
+  public static final String LANDING = "";
+
+  /**
+   * The news list: every published product announcement, newest first.
+   */
+  public static final String NEWS = "news";
+
+  /**
+   * The name of the route parameter carrying a news entry's slug.
+   */
+  public static final String NEWS_SLUG_PARAMETER = "slug";
+
+  /**
+   * A single news entry, addressed by its feed slug: {@code news/<slug>}.
+   */
+  public static final String NEWS_POST = "news/:" + NEWS_SLUG_PARAMETER;
+
+  /**
    * The login page that displays the credential fields to authenticate a user in the data manager
    * app.
    */

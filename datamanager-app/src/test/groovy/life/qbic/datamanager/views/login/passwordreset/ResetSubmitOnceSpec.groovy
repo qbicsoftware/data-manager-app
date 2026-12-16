@@ -151,7 +151,9 @@ class ResetSubmitOnceSpec extends Specification {
   }
 
   private void clickLogin(ResetEmailSentComponent component) {
-    def button = findButton(component, 'Login')
+    // "Log in", not "Login": the label was harmonised across the application (sentence case, verb
+    // form) so the same action is not spelled two ways on different screens.
+    def button = findButton(component, 'Log in')
     button.fireEvent(new com.vaadin.flow.component.ClickEvent(button))
   }
 

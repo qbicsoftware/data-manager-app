@@ -1,0 +1,1041 @@
+/*
+ * Text colours used on this page.
+ *
+ * The theme's --secondary-text-color (#8d97a4) reaches only 2.96:1 on white and
+ * --primary-text-color (#1676f3) reaches 4.27:1 — both below WCAG AA's 4.5:1 for body text,
+ * and both used here for small print (dates, release labels, the operator line) where the
+ * failure is worst. settings.css and groups.css already hit this and adopted #5a6572 for
+ * exactly this reason; these two aliases make that choice explicit and measurable rather
+ * than a hex literal repeated per rule.
+ *
+ *   --dm-news-ink-muted  #5a6572  5.93:1 on white, 5.58:1 on the 5% shaded panel
+ *   --dm-news-link       #0b62d6  5.63:1 on white (same hue as the brand blue, two steps darker)
+ */
+:root {
+  --dm-news-ink-muted: #5a6572;
+  --dm-news-link: #0b62d6;
+}
+
+/*
+ * Product landing page (spike).
+ *
+ * Scope: everything lives under .dm-landing so nothing here can reach the
+ * authenticated shell. Typography stays in Lumo's scale; the only local
+ * decisions are measure (line length), the news article's rhythm, and the
+ * feature list, which is a term-and-definition list rather than a card grid.
+ */
+
+/*
+ * A page of sections, not a document in a column.
+ *
+ * Each section is a full-bleed band with its own background and its own inner measure, the
+ * way a modern product page is built: the reader sees where one thing ends and the next
+ * begins from the surface changing, not from a hairline rule. The container therefore has no
+ * measure of its own -- only a section does.
+ */
+/*
+ * The width budget, and the one thing that broke this page.
+ *
+ * Every band's content box is capped by --dm-landing-measure and centred. The variable used
+ * to be spelled --dm-landing-measure here but read as --dm-landing-content by .dm-landing-inner,
+ * so max-width resolved to nothing and every band ran the full window width, edge to edge,
+ * with no shared left edge. Measured at a 1280px viewport (0.9 zoom in the shell): the inner
+ * box was 1405.56px wide against a 1265px content area -- 140px too wide, so its 24px gutter
+ * was clipped on both sides and the content was 46px left of centre. One name now, and it is
+ * the theme's shell width, so this page lines up with the footer and the project overview
+ * rather than inventing a seventh column width.
+ */
+.dm-landing {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  /* The page lives inside .landing-page-content. Negative margins here would fight it, so
+     the band backgrounds are painted edge to edge by the section itself. */
+  --dm-landing-measure: var(--content-shell-max-width);
+  --dm-landing-gutter: var(--lumo-space-l);
+}
+
+/* One band. Generous vertical rhythm is the point: modern pages breathe. */
+/*
+ * Sections and their content box.
+ *
+ * A section is full-bleed and owns only its surface and its vertical rhythm. Its single
+ * .dm-landing-inner child owns the measure and the horizontal gutter, so every section -- the
+ * hero, a tinted band, the closing -- puts its content on exactly one left edge. Written this
+ * way round because the previous version expressed the same idea as a "> *" selector, which
+ * did not produce that result.
+ */
+.dm-landing-section {
+  display: block;
+  width: 100%;
+  padding-block: var(--spacing-10);
+}
+
+.dm-landing-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-05);
+  /* border-box, or width:100% is the content width and the gutter below is added on top of
+     it -- a box 2 x gutter wider than its parent, which is what pushed this page off centre.
+     The rest of the theme states box-sizing explicitly on the elements it sizes; this is the
+     same convention, not a workaround. */
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--dm-landing-measure);
+  margin-inline: auto;
+  padding-inline: var(--dm-landing-gutter);
+}
+
+.dm-landing-hero {
+  padding-block: var(--spacing-09) var(--spacing-10);
+}
+
+.dm-landing-hero .dm-landing-inner {
+  gap: 0;
+}
+
+.dm-landing-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: var(--spacing-08);
+  align-items: start;
+}
+
+/* A band with a surface. The tint is the lightest step the theme has, so it separates without
+   becoming a grey box. */
+/*
+ * A band is an ordinary section whose background is painted outside its content box, so the
+ * tint reaches the edges of the content area while the text stays on the page's one left edge.
+ * max-width:none + padding-inline:0 lets the box run full width; the gutter is re-applied as
+ * the section's own padding below.
+ */
+.dm-landing-band {
+  background-color: var(--background-color-5pct);
+}
+
+.dm-landing-band-news {
+  background-color: transparent;
+  border-block: 1px solid var(--border-color-light);
+}
+
+/* The hero carries one line of type large enough to be the page's character. */
+/*
+ * The first screen. Two columns: the pitch, and the latest announcement beside it.
+ * On a narrow screen they stack, and the announcement follows the pitch rather than
+ * preceding it — a visitor on a phone still learns what the product is first.
+ */
+
+
+.dm-landing-pitch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-04);
+  max-width: 34rem;
+}
+
+/* A brand mark, not an illustration: the logo sits at the size it is read at, with the
+   product name beside it, and the operator line beneath. This replaces a centred block
+   of logo + title + subtitle that cost ~300px above the fold on every page. */
+/* The lockup (seal + wordmark) is 552x142, so height alone must not be the only
+   constraint: as a flex item it shrank in width and reflowed into a tall column that
+   collided with the line beneath it. Fixed basis, no shrinking, and the aspect ratio
+   stated so the box is correct before the SVG paints. */
+.dm-landing-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-05);
+}
+
+.dm-landing-logo {
+  flex: 0 0 auto;
+  height: 3.2rem;
+  width: auto;
+  max-width: none;
+  aspect-ratio: 552 / 142;
+  object-fit: contain;
+}
+
+.dm-landing-brand-name {
+  font-size: var(--lumo-font-size-xl);
+  font-weight: var(--font-weight-semi-bold);
+  color: var(--heading-text-color);
+}
+
+/* The operator line sits under the whole lockup, on its own row: it describes the
+   institution, not the product name, so it is not part of the same run of text. */
+.dm-landing-brand-operator {
+  display: block;
+  margin-top: calc(-1 * var(--spacing-02));
+  font-size: var(--lumo-font-size-s);
+  color: var(--dm-news-ink-muted);
+}
+
+.dm-landing-hero h1 {
+  margin: var(--spacing-03) 0 0;
+  font-size: clamp(1.9rem, 3vw, 2.7rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+  color: var(--heading-text-color);
+}
+
+.dm-landing-hero p {
+  margin: 0;
+  max-width: 32rem;
+  font-size: var(--lumo-font-size-l);
+  line-height: 1.55;
+  color: var(--dm-news-ink-muted);
+}
+
+/* The latest announcement, framed as a panel so it reads as news rather than as body text. */
+.dm-landing-latest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-03);
+  min-width: 0;
+  padding: var(--spacing-05) var(--spacing-05) var(--spacing-06);
+  /* The same surface as the news cards: white with a hairline. A tinted panel here and a
+     bordered card on the next page was two dialects of the same component. */
+  background-color: transparent;
+  border: 1px solid var(--border-color-light);
+  border-radius: var(--lumo-border-radius-l);
+}
+
+/*
+ * The eyebrow, and the second thing that broke.
+ *
+ * `.dm-landing-section h2` is a two-class-selector-weight rule (0,1,1) and this is one class
+ * (0,1,0), so every property both set was lost here: the panel's "Latest" rendered as a
+ * 30.72px dark sentence-case heading with -0.46px tracking -- the same as the page's real
+ * section headings. It read as a fourth section title inside a small box.
+ *
+ * The fix is upstream, in LandingPage: the panel's eyebrow is an h3, not an h2. It is a
+ * sub-heading of the hero, so the document outline now says so, and one class covers it
+ * without competing with the section headings at all.
+ */
+.dm-landing-latest-heading {
+  margin: 0;
+  font-size: var(--lumo-font-size-xs);
+  font-weight: var(--font-weight-semi-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dm-news-ink-muted);
+}
+
+.dm-landing-latest-entry .dm-news-teaser {
+  border-top: none;
+  padding-block: 0;
+}
+
+/* The panel is narrower than a column, so the lead type is stepped down to fit it and the
+   headline is allowed to wrap to three lines rather than crowding the summary. */
+.dm-landing-latest-entry .dm-news-teaser h3,
+.dm-landing-latest-entry .dm-news-teaser h3 .dm-news-teaser-headline {
+  font-size: var(--lumo-font-size-l);
+  line-height: 1.3;
+}
+
+.dm-landing-latest-entry .dm-news-teaser-summary {
+  font-size: var(--lumo-font-size-s);
+  line-height: 1.5;
+  /* Four lines of summary in a panel this size pushed the panel past the pitch beside it.
+     Two lines hold the gist; the rest belongs on the entry's own page. */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dm-landing-latest-more {
+  margin-top: var(--spacing-02);
+}
+
+.dm-landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-04);
+  margin-top: var(--spacing-03);
+}
+
+/*
+ * A link styled to read like a control (.dm-landing-button).
+ *
+ * Used where the action is navigation and a real anchor is wanted, so it can be middle-clicked and
+ * opened in a new tab. Distinct from a.vaadin-button-as-link in button.css, which is the masthead's
+ * crisp app-style button; this one is the landing page's wider call to action.
+ *
+ * DELIBERATELY NOT SCOPED FURTHER. These selectors were briefly written as
+ * ".dm-landing-button", with a wrapper class added for the purpose. That broke two
+ * of the four buttons outright: the class was put on the SAME element as .dm-landing-button for the
+ * news link and the contact link, so a descendant selector could never match them and both rendered
+ * as bare unstyled blue text. The hero happened to work only because its class sat on a wrapping
+ * Div, so the mistake looked like a styling choice on two sections rather than a broken selector.
+ *
+ * The extra scope bought nothing: every user of .dm-landing-button is created in LandingPage, and
+ * .dm-landing is already the page-level scope for this whole file, so nothing here can reach the
+ * authenticated shell.
+ */
+.dm-landing-button {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--spacing-03) var(--spacing-05);
+  border-radius: var(--lumo-border-radius-m);
+  /*
+   * 4.26:1 on white, measured.
+   *
+   * --border-color-default is hsla(214, 50%, 22%, 0.26), which composites to #c4cad3 -- 1.65:1
+   * on white. For a component boundary that is below the WCAG 1.4.11 floor of 3:1, so the
+   * outline that was meant to say "this is a control" could not be perceived as one. This navy
+   * grey clears the floor without becoming a hard black hairline.
+   */
+  border: 1px solid #6b7c93;
+  color: var(--dm-news-link);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+  /*
+   * Transition the properties that actually change on hover (fill and border), not the whole
+   * element. A blanket `transition: all` would also animate the focus ring and could delay it
+   * past the point where a keyboard user needs to see it.
+   */
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.dm-landing-button[data-primary] {
+  background-color: var(--dm-primary-fill);
+  border-color: var(--dm-primary-fill);
+  color: var(--primary-contrast-color);
+}
+
+/*
+ * Hover is a fill change, not a filter.
+ *
+ * This was `filter: brightness(0.96)`. On a white box that is rgb(255,255,255) -> rgb(245,245,245),
+ * a contrast of 1.09:1 -- indistinguishable, so the secondary button had no hover signal beyond
+ * the cursor. The navy band already used an explicit fill with a comment explaining that
+ * brightness() cannot lift a surface toward a dark ground; the white-ground buttons never got the
+ * same treatment. They now do: 10% of the same navy, #e8ebee, which is visibly tinted while
+ * keeping the link text at 4.70:1.
+ */
+.dm-landing-button:hover {
+  text-decoration: none;
+  background-color: #e8ebee;
+  border-color: #55677f;
+}
+
+/*
+ * The filled primary on white takes its hover from button.css, not from here.
+ *
+ * This rule has to exist, because the secondary hover above (.dm-landing-button:hover) also matches
+ * a primary button and would otherwise win -- measured: with this rule absent, the hero's "Log in"
+ * hovered to the secondary grey rgb(232, 235, 238). It carries no colour of its own; it reads the
+ * single token, so primary hover stays one value across the product.
+ */
+.dm-landing-button[data-primary]:hover {
+  background-color: var(--dm-primary-fill-hover);
+  border-color: var(--dm-primary-fill-hover);
+  color: var(--primary-contrast-color);
+}
+
+.dm-landing-button:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+
+
+.dm-landing-section h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+  color: var(--heading-text-color);
+}
+
+/* The one-sentence lead under a section heading. */
+.dm-landing-section h2 + p {
+  margin: 0;
+  max-width: 46rem;
+  font-size: var(--lumo-font-size-l);
+  line-height: 1.55;
+  color: var(--dm-news-ink-muted);
+}
+
+/*
+ * The feature list, as cards. It has to share a language with the news cards on the same
+ * page -- two different card treatments on one screen is what makes a page look assembled
+ * rather than designed -- so: hairline border, transparent fill, the same radius.
+ *
+ * It is also two columns, not one. auto-fit at 17rem inside a 60rem column resolves to a
+ * single track, so this list had been rendering as one tall column of six and the page grew
+ * by ~700px. Two fixed tracks is what was intended, and it halves the height.
+ */
+.dm-landing-features {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-04);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dm-landing-feature {
+  padding: var(--spacing-04) var(--spacing-05);
+  border: 1px solid var(--border-color-light);
+  border-radius: var(--lumo-border-radius-l);
+}
+
+@media (max-width: 640px) {
+  .dm-landing-features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dm-landing-feature h3 {
+  margin: 0 0 var(--spacing-02);
+  font-size: var(--lumo-font-size-m);
+  font-weight: var(--font-weight-semi-bold);
+  color: var(--heading-text-color);
+}
+
+.dm-landing-feature p {
+  margin: 0;
+  max-width: 34rem;
+  line-height: 1.55;
+  color: var(--body-text-color);
+}
+
+/*
+ * The closing band: the page's one dark moment.
+ *
+ * Everything above this band is a light surface separated by a 1.09:1 tint, which is enough to
+ * divide and not enough to say anything. Rather than tint the light bands harder -- a darker grey
+ * makes a product page look like an unstyled admin screen -- the page ends on one saturated
+ * surface, so the eye gets a beginning, a middle and an end instead of four shades of near-white.
+ *
+ * FLAT, and deliberately so. This band carried a two-layer gradient (an off-axis radial over a
+ * vertical linear pass) in an earlier revision. It was removed for three reasons, in order of
+ * weight:
+ *
+ *   1. It bought very little. Measured across the painted pixels the whole ramp travelled about
+ *      1.27:1 -- visible, but the same effect as a single flat navy at this band's 242px height.
+ *      A gradient that costs four stops and returns a barely-noticeable ramp is decoration.
+ *   2. It is a maintenance trap. The stops are absolute hex values with no dark-mode variant, so a
+ *      future --lumo light/dark pass would have to re-derive the whole ladder. A flat fill is one
+ *      token.
+ *   3. It defeats every contrast audit. A gradient means contrast is no longer one number: text
+ *      legibility depends on where in the band it sits. Flat means white-on-#1a2b3f is 14.37:1
+ *      everywhere, checkable in one line, and the paragraph below is 8.95:1 everywhere.
+ *
+ * If a gradient is ever wanted back, those three checks apply: measure the ramp, add the dark-mode
+ * stops, and re-verify contrast at the LIGHTEST stop rather than the mid-stop.
+ */
+.dm-landing-closing {
+  --dm-landing-closing-ink: #ffffff;
+  --dm-landing-closing-ink-muted: #c3cddb;
+  background-color: #1a2b3f;
+}
+
+.dm-landing-closing h2 {
+  color: var(--dm-landing-closing-ink);
+}
+
+.dm-landing-closing .dm-landing-inner {
+  align-items: flex-start;
+  gap: var(--spacing-04);
+}
+
+/*
+ * Two classes on purpose. `.dm-landing-section h2 + p` (one class, two types) is what colours the
+ * lede under every section heading, and a plainly-written `.dm-landing-closing p` (one class, one
+ * type) LOSES to it -- so the paragraph stayed #5a6572, which is 1.9:1 on this gradient and
+ * effectively invisible. Measured, not assumed: getComputedStyle on the first attempt returned
+ * rgb(90, 101, 114). Adding .dm-landing-inner takes the selector to two classes and a type, which
+ * wins outright, and says "paragraphs inside the closing band" rather than "paragraphs that happen
+ * to descend from it".
+ */
+.dm-landing-closing .dm-landing-inner p {
+  margin: 0;
+  max-width: 44rem;
+  line-height: 1.55;
+  color: var(--dm-landing-closing-ink-muted);
+}
+
+.dm-landing-closing .dm-landing-button {
+  margin-top: var(--spacing-02);
+}
+
+/*
+ * The one button on a dark surface is inverted, and that inverts the hierarchy with it.
+ *
+ * In LandingPage the contact button is the page's primary call to action, so it carries
+ * data-primary. On white that means blue fill. On navy, a blue fill on a blue-ish ground is the
+ * weakest thing on the band, so the primary treatment flips to a white fill with navy text
+ * (14.37:1) and the secondary outline style is overridden to keep the band to one button colour.
+ */
+.dm-landing-closing .dm-landing-button[data-primary] {
+  background-color: #ffffff;
+  border-color: #ffffff;
+  color: #1a2b3f;
+}
+
+.dm-landing-closing .dm-landing-button[data-primary]:hover {
+  /* brightness() would darken white into grey; lift the fill toward the band instead. */
+  filter: none;
+  background-color: #dce6f2;
+  border-color: #dce6f2;
+}
+
+.dm-landing-closing .dm-landing-button:focus-visible {
+  /* The page's default focus ring is the primary blue, which is invisible on navy. */
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* Unused: no page emits this class. Kept only as a note for whoever adds a standalone link
+   on the landing page -- the live links use .dm-landing-button or .dm-landing-more-link. */
+.dm-landing-link {
+  color: var(--dm-news-link);
+}
+
+@media (max-width: 900px) {
+  .dm-landing-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-07);
+  }
+}
+
+@media (max-width: 600px) {
+  .dm-landing {
+    --dm-landing-gutter: var(--lumo-space-m);
+  }
+
+  .dm-landing-section,
+  .dm-landing-band {
+    padding-block: var(--spacing-09);
+  }
+
+  .dm-landing-features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --- news list page ------------------------------------------------------- */
+
+.dm-news-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-05);
+  width: 100%;
+  max-width: 60rem;
+  margin-inline: auto;
+  padding-inline: var(--lumo-space-l);
+  /* The layout's brand block is suppressed on these pages, so the top padding is the
+     only thing between the masthead and the heading. */
+  padding-block: var(--spacing-07) var(--spacing-10);
+}
+
+.dm-news-page h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 2.6vw, 2.4rem);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+  color: var(--heading-text-color);
+}
+
+.dm-news-page-lead {
+  margin: 0 0 var(--spacing-06);
+  max-width: 36rem;
+  line-height: 1.55;
+  color: var(--dm-news-ink-muted);
+}
+
+/* Keeps an anchored post clear of the sticky navbar. Deliberately not
+   scroll-behavior:smooth — that is set on <html> and would change scrolling in the
+   authenticated app too, which this file has no business doing. */
+:root {
+  scroll-padding-top: var(--spacing-08);
+}
+
+/* --- news teasers and entries --------------------------------------------- */
+
+/*
+ * One entry in a list. The headline is the only link, so the whole card is a
+ * focus target via :focus-within while screen readers still see one link with a
+ * meaningful name. No border-radius on the card and a hairline rule instead of a
+ * shadow: the surfaces here are rows in a document, not buttons in an app.
+ */
+.dm-news-teaser {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-02);
+  padding-block: var(--spacing-04);
+  border-top: 1px solid var(--border-color-light);
+}
+
+.dm-news-teaser:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+/*
+ * Date and release. The date is a fact about the post; the release is a label for the
+ * shipment it landed in. Rendered identically on either side of a hairline they read as
+ * two dates -- "30 November 2026 | Release 1.21" -- so the label is separated by shape
+ * (a chip) rather than by a rule, and the word "Release" is dropped from the visible text
+ * instead of repeated on every row.
+ */
+.dm-news-teaser-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-03);
+  font-size: var(--lumo-font-size-s);
+  color: var(--dm-news-ink-muted);
+}
+
+.dm-news-teaser-category {
+  font-size: var(--lumo-font-size-s);
+  font-weight: var(--font-weight-medium);
+  color: var(--dm-news-link);
+  letter-spacing: 0.005em;
+}
+
+/* Provenance on an entry's own page: the version it first appeared in. Quiet by design --
+   it answers a support question without competing with the article. */
+.dm-news-article-release {
+  font-size: var(--lumo-font-size-xs);
+  color: var(--dm-news-ink-muted);
+}
+
+.dm-news-teaser-headline {
+  color: var(--heading-text-color);
+  text-decoration: none;
+  font-weight: var(--font-weight-semi-bold);
+  /* The link is the headline; an underline on hover is the affordance, because
+     the row itself has no chrome to change. */
+  text-decoration-color: transparent;
+  text-underline-offset: 0.15em;
+}
+
+.dm-news-teaser-headline:hover,
+.dm-news-teaser-headline:focus-visible {
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+}
+
+.dm-news-teaser h2,
+.dm-news-teaser h3 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+.dm-news-teaser h2,
+.dm-news-teaser h2 .dm-news-teaser-headline {
+  font-size: clamp(1.35rem, 2vw, 1.75rem);
+}
+
+.dm-news-teaser h3,
+.dm-news-teaser h3 .dm-news-teaser-headline {
+  font-size: var(--lumo-font-size-l);
+}
+
+.dm-news-teaser-summary {
+  margin: 0;
+  line-height: 1.55;
+  color: var(--dm-news-ink-muted);
+}
+
+/* The lead entry carries the weight of the section. */
+.dm-news-teaser-lead .dm-news-teaser-summary {
+  max-width: 38rem;
+  font-size: var(--lumo-font-size-l);
+}
+
+/* This block used to hold three rules for a row of teaser cards on the landing page
+   (.dm-landing-news-prominent, .dm-landing-news-lead, .dm-landing-more). The markup that
+   emitted those classes is gone: the hero shows the newest entry and links to the list, so
+   nothing referenced them and they only misled the next reader. .dm-landing-more-link is
+   still live -- LandingPage#render emits it under the lead entry. */
+.dm-landing-more-link {
+  color: var(--dm-news-link);
+  font-weight: var(--font-weight-medium);
+}
+
+/* --- the news list page --------------------------------------------------- */
+
+/*
+ * A blog index, not a dashboard. White cards on white, separated by a hairline and a lot of
+ * padding, the way an editorial index does it -- no tinted panels, no shadows, nothing that
+ * reads as a tile in an app. The only colour in the card is the meta line and the hover, so
+ * the headline carries the weight.
+ *
+ * The lead entry spans the full measure with the larger type; everything after it sits two
+ * abreast. That is the same hierarchy a magazine front page uses, and it stops four entries
+ * from looking like a grid of equals.
+ */
+.dm-news-page-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: var(--spacing-06);
+  margin-top: var(--spacing-09);
+  /* The rule that separates the lead entry from the rest: a full-width hairline, so the lead
+     reads as an opening piece rather than as the first card in a grid. */
+  border-top: 1px solid var(--border-color-light);
+  padding-top: var(--spacing-07);
+}
+
+.dm-news-page-grid .dm-news-teaser {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-02);
+  padding: var(--spacing-05) var(--spacing-05) var(--spacing-06);
+  background-color: transparent;
+  border: 1px solid var(--border-color-light);
+  border-radius: var(--lumo-border-radius-l);
+  /* The transition earns its place: it answers the pointer, telling the reader the whole card
+     is the target. It is not an entrance animation. */
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+
+.dm-news-page-grid .dm-news-teaser:hover {
+  background-color: transparent;
+  border-color: var(--border-color-default);
+  transform: translateY(-1px);
+}
+
+.dm-news-page-grid .dm-news-teaser:hover .dm-news-teaser-headline {
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.dm-news-page-grid .dm-news-teaser:focus-within {
+  outline: 2px solid var(--dm-news-link);
+  outline-offset: 2px;
+}
+
+/* The headline is what the reader scans, so it gets the size and the tight leading. */
+.dm-news-page-grid .dm-news-teaser h3,
+.dm-news-page-grid .dm-news-teaser h3 .dm-news-teaser-headline {
+  font-size: var(--lumo-font-size-xl);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.dm-news-page-grid .dm-news-teaser-summary {
+  margin-top: var(--spacing-02);
+  line-height: 1.6;
+}
+
+/* --- a single entry ------------------------------------------------------- */
+
+.dm-news-post-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-04);
+  width: 100%;
+  max-width: 60rem;
+  margin-inline: auto;
+  padding-inline: var(--lumo-space-l);
+  padding-block: var(--spacing-07) var(--spacing-10);
+}
+
+.dm-news-post-page-back {
+  font-size: var(--lumo-font-size-s);
+}
+
+.dm-news-article {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-03);
+  max-width: 44rem;
+}
+
+.dm-news-article-headline {
+  margin: 0;
+  font-size: clamp(1.7rem, 2.6vw, 2.3rem);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+  color: var(--heading-text-color);
+}
+
+.dm-news-article-summary {
+  margin: 0;
+  font-size: var(--lumo-font-size-l);
+  line-height: 1.5;
+  color: var(--dm-news-ink-muted);
+}
+
+/* The prose. Line length and vertical rhythm only: the markup inside is the
+   author's, and the allow-list has already decided what may appear. */
+.dm-news-article-body {
+  margin-top: var(--spacing-03);
+  line-height: 1.65;
+  color: var(--body-text-color);
+}
+
+.dm-news-article-body :is(p, ul, ol, blockquote, figure, table) {
+  margin-block: 0 var(--spacing-04);
+}
+
+.dm-news-article-body :is(h2, h3, h4) {
+  margin-block: var(--spacing-05) var(--spacing-03);
+  font-size: var(--lumo-font-size-l);
+  font-weight: var(--font-weight-semi-bold);
+  color: var(--heading-text-color);
+}
+
+.dm-news-article-body ul,
+.dm-news-article-body ol {
+  padding-inline-start: var(--spacing-05);
+}
+
+.dm-news-article-body blockquote {
+  margin-inline: 0;
+  padding-inline-start: var(--spacing-04);
+  border-inline-start: 2px solid var(--border-color-default);
+  color: var(--dm-news-ink-muted);
+}
+
+.dm-news-article-body code {
+  font-family: var(--lumo-font-family-monospace, monospace);
+  font-size: 0.92em;
+  background-color: var(--background-color-5pct);
+  padding: 0.1em 0.3em;
+  border-radius: var(--lumo-border-radius-s);
+}
+
+.dm-news-article-body pre {
+  overflow-x: auto;
+  padding: var(--spacing-03) var(--spacing-04);
+  background-color: var(--background-color-5pct);
+  border-radius: var(--lumo-border-radius-m);
+}
+
+.dm-news-article-body img {
+  max-width: 100%;
+  height: auto;
+}
+
+.dm-news-article-body a {
+  color: var(--dm-news-link);
+}
+
+.dm-news-article-source {
+  margin-top: var(--spacing-04);
+  font-size: var(--lumo-font-size-s);
+  color: var(--dm-news-ink-muted);
+  word-break: break-word;
+}
+
+/*
+ * Previous / next, so a reader who lands on one entry can read on.
+ *
+ * justify-content is flex-start, NOT space-between. The row holds either one link or two, because
+ * the ends of the feed drop the missing neighbour (see NewsPostPage#neighbour). space-between looked
+ * right with two links and wrong with one: on the newest and oldest entries the single link was
+ * pushed to the far right edge of a 44rem column, 600px from the text it belongs to, and read as an
+ * orphan. Left-aligned, one link or two, the row always starts where the article starts.
+ *
+ * The arrows point the way the link moves through the feed: the newer entry reads "<- title", the
+ * older "title ->". That is why the right arrow is an ::after -- before the text it renders
+ * "->title", with no space and pointing away from the reading direction.
+ */
+.dm-news-post-page-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--spacing-06);
+  max-width: 44rem;
+  margin-top: var(--spacing-06);
+  padding-top: var(--spacing-05);
+  border-top: 1px solid var(--border-color-light);
+}
+
+/*
+ * Each link is one line, truncated with an ellipsis. A wrapped title is worse than a clipped one
+ * here: with two links side by side, "Register a sample batch from one / spreadsheet" grew to two
+ * lines and made the row taller than the article's own spacing, while the link beside it stayed on
+ * one -- the row looked broken rather than tight.
+ *
+ * max-width alone could not prevent it (it was already 20rem); a title simply exceeding that width
+ * still wrapped. nowrap + overflow:hidden + text-overflow is what makes it a single truncated line.
+ * flex-basis:0 with min-width:0 lets the two share the row evenly and shrink below their content
+ * width, which is the part flexbox will not do by default.
+ */
+/*
+ * Each link is one line, truncated with an ellipsis. A wrapped title is worse than a clipped one
+ * here: with two links side by side, "Register a sample batch from one / spreadsheet" grew to two
+ * lines and made the row taller than the article's own spacing, while the link beside it stayed on
+ * one -- the row looked broken rather than tight.
+ *
+ * The title is its own <span> (see NewsPostPage#neighbour), and that is not decoration. Ellipsis
+ * needs overflow:hidden on the element that holds the text, but the arrows are ::before/::after of
+ * the anchor -- so clipping the anchor clips the arrow off the end of the truncated title. Putting
+ * the ellipsis on the inner span keeps the arrow as a flex item that never shrinks or gets clipped.
+ *
+ * `display: flex` on an inline element needs the text in a child for text-overflow to apply at all:
+ * bare text in a flex container becomes an anonymous flex item, which cannot be ellipsised.
+ */
+.dm-news-post-page-nav a {
+  color: var(--dm-news-link);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  /* Two links share the available width, then truncate. min-width:0 is the part flexbox will not
+     do by default: without it a flex item refuses to shrink below its content width, and the
+     ellipsis never engages. */
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 20rem;
+}
+
+.dm-news-post-page-nav a > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* An arrow on each side, pointing the way the link moves through the feed: the newer entry reads
+   "\2190 title", the older reads "title \2192". That is why the right arrow is an ::after and not a
+   ::before -- before the text it renders as "\2192title", with no space and pointing the wrong way
+   relative to the reader's eye. The "older" rule used to set content to the empty string, so the
+   one thing it existed for -- a right arrow -- was the one thing it did not draw. */
+.dm-news-post-page-newer::before {
+  content: "\2190\00a0";
+}
+
+.dm-news-post-page-older::after {
+  content: "\00a0\2192";
+}
+
+.dm-news-empty {
+  color: var(--dm-news-ink-muted);
+}
+
+/* ============================================================================
+ * Auth forms: login, registration, password reset, email confirmation.
+ *
+ * These pages do one thing. Everything above the form is in the way of doing it, so the treatment
+ * here is "get to the form": a compact mark, then the card.
+ *
+ * The class is set by LandingPageLayout.isAuthForm, which defines an auth form as any page under
+ * this layout that is neither the landing page nor a news page. That is a definition rather than a
+ * list, so a new auth screen gets this treatment without anyone remembering to add it.
+ * ========================================================================= */
+
+/*
+ * A tinted page behind a white card.
+ *
+ * This is what replaces the drop shadow as the depth cue. Previously the card floated on a
+ * transparent (white) page and had to carry two stacked shadows -- measured at
+ * "0 3px 18px -2px rgba(28,55,90,.16), 0 12px 48px -6px rgba(28,50,79,.38)" -- to separate from a
+ * background it did not differ from. Give the page a slight tint and the card separates by being
+ * white, which is honest depth: two surfaces at two values, not a blur.
+ *
+ * #f4f6f9 is a blue-leaning grey in the same family as the brand navy (#1a2b3f), not a neutral
+ * grey, so the page still reads as belonging to this product.
+ */
+.landing-page-content.auth-form-layout {
+  background-color: #f4f6f9;
+  /* The form is the whole page, so it gets the vertical room. */
+  padding: var(--spacing-06) var(--spacing-04) var(--spacing-08);
+}
+
+/*
+ * The brand block, reduced to a masthead strip.
+ *
+ * Measured before this: 210px tall on a 390px viewport, of which the logo's 40px height plus a 40px
+ * bottom margin plus 40px of block padding accounted for 120px -- all of it empty. It also repeated
+ * the word "Data Manager", which the masthead already says 200px above it.
+ *
+ * Now: one horizontal row, logo first, small type beside it. The logo is KEPT -- it tells the reader
+ * whose service is about to ask for their email address, which is not decoration. What is gone is
+ * the 28px title (duplicated in the masthead) and the 40px sub-title line set in bold grey, which
+ * competed with the card heading directly beneath it.
+ */
+.landing-page-content.auth-form-layout .landing-page-title-and-logo {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-04);
+  margin: 0 auto var(--spacing-05);
+  padding-top: 0;
+  max-width: 24rem;
+}
+
+/* The logo keeps its full width but loses the arbitrary 40px gap beneath it. */
+.landing-page-content.auth-form-layout .landing-page-title-and-logo .ut-logo {
+  height: 1.75rem;
+  margin-bottom: 0;
+  flex: 0 0 auto;
+}
+
+/*
+ * The title collapses to a single small line, and the operator line goes.
+ *
+ * Both facts are already carried elsewhere: the masthead says "Data Manager", and the footer says
+ * "University of Tübingen Life Science Data Management". Repeating them between the masthead and the
+ * form spends the reader's first screen on information they scrolled past.
+ */
+.landing-page-content.auth-form-layout .landing-page-title-and-logo .title {
+  font-size: var(--lumo-font-size-s);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--lumo-secondary-text-color);
+}
+
+.landing-page-content.auth-form-layout .landing-page-title-and-logo .subtitle {
+  display: none;
+}
+
+/* ============================================================================
+ * Auth pages: footer directly under the form, tint across the whole page.
+ *
+ * Two separate things had to be undone, which is why earlier attempts each fixed one and broke the
+ * other.
+ *
+ * 1. STICKY FOOTER. main.css makes #content-area `flex: 1 0 auto` inside a flex column, so the
+ *    content swallows the spare viewport height and the footer is pinned to the bottom edge. Right
+ *    for the application shell, wrong for a form page: here the footer belongs directly under the
+ *    form. Set to `flex: 0 0 auto`.
+ *
+ * 2. THE 100% HEIGHT. `.landing-page-layout .landing-page-content` asks for min-height:100% of its
+ *    parent. With the parent no longer growing, that is a circular request, so the content
+ *    overflowed the parent (measured: 644px inside 572px) and the footer was placed at the parent's
+ *    bottom edge -- a 72px overlap that was IDENTICAL on a short login card and a tall register
+ *    card, which is what gave it away. Set to `min-height: 0`.
+ *
+ * With neither stretching, #content-area and the tinted surface are as tall as the form, the footer
+ * follows immediately, and a viewport too short for the form scrolls instead of clipping.
+ *
+ * THE TINT THEN HAS TO REACH THE BOTTOM OF THE PAGE. Once nothing grows, the tinted div ends where
+ * the form ends and the footer sits on whatever is behind it. The page tint is a property of the
+ * PAGE, so it is painted on the layout root as well -- that covers the strip beside and below the
+ * footer, which would otherwise be white (html's background) and break the surface in two.
+ */
+#content-area:has(> .landing-page-content.auth-form-layout) {
+  flex: 0 0 auto;
+}
+
+.landing-page-layout .landing-page-content.auth-form-layout {
+  min-height: 0;
+}
+
+/*
+ * The page tint, on the root that spans the viewport.
+ *
+ * #data-manager-layout is the vaadin-app-layout wrapping everything below the navbar, and it is
+ * transparent today. Painting it means the tint continues under the footer's hairline to the bottom
+ * of the page, so the footer reads as part of the page rather than as a third surface between the
+ * form and a white void.
+ */
+#data-manager-layout.landing-page-layout:has(.landing-page-content.auth-form-layout) {
+  background-color: #f4f6f9;
+}

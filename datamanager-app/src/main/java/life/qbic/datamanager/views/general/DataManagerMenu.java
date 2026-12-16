@@ -59,7 +59,7 @@ public class DataManagerMenu extends Div {
 
   private static Span logoutItem() {
     Icon icon = new Icon(VaadinIcon.SIGN_OUT);
-    Span label = new Span("Log Out");
+    Span label = new Span("Log out");
     return withIcon(icon, label);
   }
 

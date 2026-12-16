@@ -14,6 +14,9 @@ import com.vaadin.flow.server.streams.DownloadHandler;
 import com.vaadin.flow.server.streams.DownloadResponse;
 import com.vaadin.flow.spring.annotation.SpringComponent;
 import java.time.Year;
+import java.util.ArrayList;
+import java.util.List;
+import life.qbic.datamanager.views.landing.NewsPage;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
@@ -58,11 +61,12 @@ public class FooterComponent extends Footer {
       @Value("${qbic.communication.documentation.url}") String documentationUrl,
       @Value("${qbic.communication.api.url}") String apiUrl,
       @Value("${qbic.communication.contact.email}") String contactEmail,
-      @Value("${qbic.communication.contact.subject}") String contactSubject) {
+      @Value("${qbic.communication.contact.subject}") String contactSubject,
+      @Value("${news.enabled:true}") boolean newsEnabled) {
     addClassName("app-footer");
 
     Div inner = new Div(brand(), linkGroups(sourceCodeUrl, documentationUrl, apiUrl, contactEmail,
-        contactSubject), bottomBar());
+        contactSubject, newsEnabled), bottomBar());
     inner.addClassName("app-footer-inner");
 
     add(inner);
@@ -120,15 +124,24 @@ public class FooterComponent extends Footer {
   }
 
   private static Div linkGroups(String sourceCodeUrl, String documentationUrl, String apiUrl,
-      String contactEmail, String contactSubject) {
+      String contactEmail, String contactSubject, boolean newsEnabled) {
+    // A RouterLink, not an external link: the news pages are routes in this application. The
+    // footer is also the only way to reach them from inside the app, since the news is published
+    // for people who have not signed in -- which is why it disappears with the news rather than
+    // pointing at a page that would render nothing.
+    List<Component> resources = new ArrayList<>();
+    if (newsEnabled) {
+      resources.add(new RouterLink("What's new", NewsPage.class));
+    }
+    resources.add(externalLink(documentationUrl, "Documentation"));
+    resources.add(externalLink(apiUrl, "API"));
+    resources.add(externalLink(sourceCodeUrl, "Source Code"));
+
     Div linkGroups = new Div(
         linkGroup("Legal",
             new RouterLink("Data Privacy Agreement", DataPrivacyAgreement.class),
             new RouterLink("Legal Notice", LegalNotice.class)),
-        linkGroup("Resources",
-            externalLink(documentationUrl, "Documentation"),
-            externalLink(apiUrl, "API"),
-            externalLink(sourceCodeUrl, "Source Code")),
+        linkGroup("Resources", resources.toArray(Component[]::new)),
         linkGroup("Contact",
             contactLink(contactEmail, contactSubject)));
     linkGroups.addClassName("app-footer-links");

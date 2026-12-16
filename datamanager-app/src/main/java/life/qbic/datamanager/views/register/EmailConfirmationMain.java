@@ -137,6 +137,9 @@ public class EmailConfirmationMain extends Main implements BeforeEnterObserver {
 
   private void initConfirmEmailComponent() {
     emailConfirmationComponent.addClassName("email-confirmation-component");
+    /* The surface comes from .card-layout -- the same one the login and registration cards use.
+     * Without it this page keeps its own copy of the card, which is how it drifted. */
+    emailConfirmationComponent.addClassName("card-layout");
     H2 title = new H2("Verify your email");
     emailConfirmationComponent.add(title);
     emailConfirmationComponent.add(notificationLayout);

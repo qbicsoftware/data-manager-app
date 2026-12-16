@@ -74,19 +74,29 @@ vaadin-app-layout:not([drawer-opened])::part(drawer) {
   padding-bottom: var(--lumo-space-m);
 }
 
+/*
+ * The email-confirmation card IS a .card-layout card; only the rhythm below differs.
+ *
+ * The views that use this class also add "card-layout", so the surface -- white fill, hairline,
+ * radius, shadow, width, padding -- comes from .card-layout in div.css and is not restated here.
+ *
+ * This rule used to redeclare the whole surface, copied from the old .card-layout, and so it kept
+ * every defect that the .card-layout rule has since been cured of:
+ *
+ *   border: var(--lumo-contrast-10pct)   a COLOUR where the shorthand wants width/style/colour, so
+ *                                        the declaration was discarded and the card had no border
+ *   box-shadow: var(--lumo-box-shadow-l) the two-blur shadow removed everywhere else
+ *   padding-bottom + padding-inline      no padding-top, so the H2 sat against the top edge
+ *   width: clamp(450px, 450px, 15vw)     a flat 450px -- the preferred argument cannot exceed the
+ *                                        maximum, so 15vw was dead and the width viewport-independent
+ *                                        only by accident
+ *
+ * Three hand-maintained copies of one card is exactly why this page still looked like the old design
+ * while the login and registration cards had been modernised.
+ */
 .main.email-confirmation .email-confirmation-component {
-  background-color: var(--lumo-base-color);
-  border: var(--lumo-contrast-10pct);
-  border-radius: var(--lumo-border-radius-m);
-  box-shadow: var(--lumo-box-shadow-l);
-  font-size: var(--lumo-font-size-s);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+  /* The confirmation copy needs more air between blocks than a form does. */
   gap: var(--lumo-space-l);
-  width: clamp(450px, 450px, 15vw);
-  padding-bottom: var(--lumo-space-xl);
-  padding-inline: var(--lumo-space-l);
 }
 
 .main.email-confirmation .email-confirmation-component .resend-verification {

@@ -409,6 +409,25 @@
     </profile>
     <profile>
       <id>development</id>
+      <dependencies>
+        <!--
+          Vaadin's dev server, which gives HMR for frontend changes and a restart-on-save loop
+          for Java, and which the production jar deliberately cannot contain.
+
+          vaadin-spring declares vaadin-dev-server at provided scope, so `java -jar` with
+          productionMode=false dies with "'vaadin-dev-server' not found" and the only way to
+          iterate on a stylesheet becomes a full jar rebuild plus a ~100s application start.
+          Declaring it here, at the same provided scope, means the development profile resolves
+          it onto the classpath of spring-boot:run and nowhere else. It is still absent from the
+          release artifact, which is the point. Use it through Maven, not through a jar; see
+          scripts/mockup/dev.sh.
+        -->
+        <dependency>
+          <groupId>com.vaadin</groupId>
+          <artifactId>vaadin-dev</artifactId>
+          <scope>provided</scope>
+        </dependency>
+      </dependencies>
     </profile>
     <profile>
       <id>it</id>

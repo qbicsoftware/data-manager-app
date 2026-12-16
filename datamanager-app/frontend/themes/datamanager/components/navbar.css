@@ -1,11 +1,34 @@
 #data-manager-layout::part(navbar) {
   /* Shared flex header row. The announcement does NOT live here — it is rendered
-     at the top of the content area (see DataManagerLayout). The gray wash is the
-     base presentation; the authenticated shell (.user-main-layout) overrides it
-     to a white background with a hairline divider (see below). */
+     at the top of the content area (see DataManagerLayout).
+
+     This was `background-image: linear-gradient(<colour>, <colour>)` -- two identical stops, which
+     paints a flat fill but is still declared as a gradient. Its only purpose was to be overridable
+     with a single later `background:` declaration, which `background-color` does just as well. A
+     one-stop "gradient" is a lie in the computed style: it makes every audit that greps for
+     gradients report this bar, and it makes the next reader wonder what the stops were for. */
   display: flex;
   justify-content: space-between;
-  background-image: linear-gradient(var(--lumo-contrast-5pct), var(--lumo-contrast-5pct));
+  background-color: var(--lumo-contrast-5pct);
+}
+
+/*
+ * The public landing page gets the same white masthead as the signed-in shell, not the grey wash.
+ *
+ * Written with BOTH selectors on one rule, and that is not redundant -- it is the fix for a
+ * specificity collision. `#data-manager-layout` is the same element as `.landing-page-layout`, and
+ * an ID selector (1,0,0) always beats a class selector (0,1,0) for the same ::part(). So a plain
+ * `.landing-page-layout::part(navbar)` rule below the ID base rule lost silently: background-color
+ * changed (the base rule stops setting it) but background-image did not, because the base rule's
+ * value still won -- which is why the bar stayed grey after the first attempt. Measured with
+ * getComputedStyle, not assumed.
+ *
+ * Matching the base rule's selector shape puts this at equal specificity, and later-in-file wins.
+ * The `.landing-page-layout` half keeps it honest about intent: this is the landing page's state.
+ */
+#data-manager-layout.landing-page-layout::part(navbar) {
+  background: var(--lumo-base-color);
+  border-bottom: 1px solid var(--lumo-contrast-10pct);
 }
 
 #data-manager-layout .data-manager-title {
@@ -105,6 +128,53 @@
   display: inline-flex;
   align-items: inherit;
   column-gap: var(--spacing-03);
+}
+
+/* The news link in the landing-page masthead.
+ *
+ * It used to carry .navbar-title, which is the class for the BRAND -- so "What's new" rendered at
+ * the same 16px/700/#192434 as "Data Manager" while sitting 837px to its right. A brand-weight,
+ * brand-coloured label on its own at the far side of the bar does not read as navigation; it
+ * reads as a stray second page title, which is exactly how it looked.
+ *
+ * A navigation link is not a title: lighter weight, the theme's body ink, and its own hover state.
+ *
+ * The divider after it is an inline pseudo-element, NOT a border on the link. A border cannot be
+ * shorter than its box, and the link's box is 44px tall while the buttons beside it are 36px -- so
+ * the earlier version drew a rule that stuck out above and below the button row and read as a stray
+ * tick mark. Measured, not guessed: 44px link vs 36px button. An inline-block of fixed height,
+ * centred by the flex parent, cannot overshoot. */
+.landing-page-layout .navbar-news-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-05);
+  font-size: var(--lumo-font-size-m);
+  font-weight: var(--font-weight-medium);
+  color: var(--body-text-color);
+  text-decoration: none;
+  padding-inline: var(--spacing-03);
+  padding-block: var(--spacing-02);
+  border-radius: var(--lumo-border-radius-m);
+  white-space: nowrap;
+}
+
+.landing-page-layout .navbar-news-link::after {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 1.25rem;
+  background-color: var(--border-color-light);
+}
+
+.landing-page-layout .navbar-news-link:hover {
+  color: var(--primary-text-color);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.landing-page-layout .navbar-news-link:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
 }
 
 /* When the navbar title is a link (project title → project summary),

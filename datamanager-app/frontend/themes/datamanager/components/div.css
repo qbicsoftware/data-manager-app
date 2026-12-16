@@ -57,19 +57,107 @@
   height: var(--lumo-icon-size-s);
 }
 
+/*
+ * The auth card: login, registration, and the four password-reset screens.
+ *
+ * Five defects were measured here before it was rewritten:
+ *
+ * 1. WIDTH WAS VIEWPORT-DEPENDENT AND CONTRADICTORY. It said width: clamp(300px, 300px, 15vw),
+ *    which resolves to a flat 300px -- the preferred and maximum arguments only ever cap, and
+ *    clamp's preferred (300px) is below its own maximum, so 15vw was unreachable. A card's width
+ *    is a design decision; it must not be a function of the window.
+ *
+ * 2. NO BORDER, SILENTLY. `border: var(--lumo-contrast-10pct)` passes a COLOUR where the shorthand
+ *    expects width, style and colour, so the declaration is discarded and computed border is
+ *    "0px none". The card was held together by its shadow alone.
+ *
+ * 3. NO TOP PADDING. padding-bottom and padding-inline were set, padding-top was not, so the title
+ *    rendered 1px from the card's top edge -- measured. Every one of the five cards puts an H2
+ *    first, so every one had a title jammed against the border.
+ *
+ * 4. ONE GAP FOR EVERYTHING. gap was --spacing-03 (8px) between all children, so the heading was
+ *    as close to the form as the form's fields were to each other, and the submit button sat 4px
+ *    lower still. There was no hierarchy in the vertical rhythm at all.
+ *
+ * 5. A SHADOW DOING A BORDER'S JOB. Two stacked shadows (0 3px 18px -2px at 16% and
+ *    0 12px 48px -6px at 38%) separated a white card from a white page -- a blur standing in for a
+ *    surface change, which is why it read as dated. The page now has a tint and the card has a
+ *    hairline, so depth is two surfaces at two values. The radius rises from 3.5px to 10px, because
+ *          a 3.5px radius on a 346px card reads as an unstyled default rather than as a decision.
+ */
 .card-layout {
   background-color: var(--lumo-base-color);
-  border: var(--lumo-contrast-10pct);
-  border-radius: var(--lumo-border-radius-m);
-  box-shadow: var(--lumo-box-shadow-l);
+  border: 1px solid #e2e7ee;
+  border-radius: 10px;
+  /*
+   * No large drop shadow. One very tight one, which is what makes a white surface sit ON a tinted
+   * page rather than float above it. Two stacked blurs at 16% and 38% alpha were the old depth cue;
+   * that is the look of a page that has no surface hierarchy of its own.
+   */
+  box-shadow: 0 1px 2px rgba(26, 43, 63, 0.04);
   font-size: var(--lumo-font-size-s);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-03);
-  width: clamp(300px, 300px, 15vw);
-  padding-bottom: var(--lumo-space-l);
-  padding-inline: var(--lumo-space-l);
+  /* One rhythm for the whole card, then one deliberate exception at the action (below). */
+  gap: var(--lumo-space-m);
+  /*
+   * A fixed rem width, NOT width:100% + max-width.
+   *
+   * These cards live in a grid whose track is `auto` (.main.user-registration sets
+   * grid-template-columns: auto). A percentage width against an auto track is circular, so the
+   * track sized itself to the card's max-content and the card collapsed to 244px -- while the login
+   * card, whose parent is a plain flex column, reached 384px. Two auth cards, two widths.
+   *
+   * max-width:100% keeps it from overflowing a narrow viewport, which is the only thing the
+   * percentage was ever needed for.
+   */
+  width: 24rem;
+  max-width: 100%;
+  padding: var(--lumo-space-l);
+}
+
+/*
+ * The card's heading, sized as a page heading rather than a section label.
+ *
+ * On an auth page the card's H2 IS the page's heading -- there is nothing above it but a masthead
+ * strip. Lumo's default H2 at this size read as a sub-heading over a form that is the whole page.
+ */
+.card-layout > h2:first-child {
+  font-size: var(--lumo-font-size-xl);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  /*
+   * No negative margin here. Pulling the heading up by offsetting the flex `gap` with a negative
+   * margin-bottom does not tighten the spacing, it OVERLAPS the next element with the heading's
+   * descenders -- measured: the gap under "Log in" in the login card cut the tail of the "g" off.
+   * The heading reads as attached to the form by its size and weight; the gap can stay uniform.
+   */
+  margin: 0;
+}
+
+/* Inputs square off slightly, less than the card they sit on. */
+.card-layout vaadin-text-field,
+.card-layout vaadin-password-field {
+  --vaadin-input-field-border-radius: 8px;
+}
+
+/*
+ * The action is separated from the fields it submits, and spans the card.
+ *
+ * The card's own gap put "Register" as close to the last field as two fields are to each other,
+ * which reads as another input rather than as the thing that commits them. Full width because a
+ * 300px button inside a 298px content box was being clamped by the card and looked accidental; a
+ * full-width action is a deliberate primary affordance and gives the thumb a bigger target.
+ */
+.card-layout > vaadin-button {
+  margin-top: var(--lumo-space-s);
+  width: 100%;
+  /* 32px was the measured height; 44px is a comfortable touch target. */
+  min-height: 2.75rem;
+  border-radius: 8px;
+  font-weight: 600;
 }
 
 .disclaimer {

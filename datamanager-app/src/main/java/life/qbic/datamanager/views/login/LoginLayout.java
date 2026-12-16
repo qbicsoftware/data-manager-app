@@ -48,7 +48,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
  *
  * @since 1.0.0
  */
-@PageTitle("Login")
+@PageTitle("Log in")
 @Route(value = AppRoutes.LOGIN, layout = LandingPageLayout.class)
 @CssImport("./styles/views/login/login-view.css")
 @AnonymousAllowed
@@ -89,22 +89,62 @@ public class LoginLayout extends VerticalLayout implements HasUrlParameter<Strin
   private void styleFormLayout() {
     contentLayout.setPadding(false);
     contentLayout.setSpacing(false);
+    /*
+     * No width utilities here.
+     *
+     * This used to add "min-width-300px" and "max-width-15vw", which are defined in
+     * frontend/styles/views/login/login-view.css as a flat 300px and max-width: 15vw. Those two
+     * fought each other: on a w-full element 15vw is below the 300px minimum until the viewport is
+     * about 2000px wide, so the rendered width was 300px up to 2000px and then grew with the
+     * window -- at 2560px the card was 384px. A card's width must not be a function of the window.
+     *
+     * A single max-width replaces both, so the card has one width it stops growing at, and it
+     * matches the width of the .card-layout cards (registration, password reset). The remaining
+     * classes are cosmetic only.
+     */
     contentLayout.addClassNames(
-        "bg-base",
-        "border",
-        "border-contrast-10",
-        "rounded-m",
+        /*
+         * Only classes that do NOT collide with .login-card-width.
+         *
+         * This card accumulated Lumo utility classes, and each one that sets a property
+         * .login-card-width also sets is a specificity tie (both are 0,1,0) that Lumo wins by import
+         * order. Three were removed after being caught by measurement, not by reading:
+         *
+         *   w-full        -> width:100%, the card filled the page (1236px)
+         *   shadow-l      -> the two-blur shadow this pass set out to delete
+         *   rounded-m     -> radius stayed 3.5px instead of 10px
+         *   border-contrast-10 -> border stayed the translucent Lumo token
+         *
+         * The surface (fill, border, radius, shadow, width, padding) is now defined in exactly one
+         * place: .login-card-width in frontend/styles/views/login/login-view.css.
+         */
         "box-border",
         "flex",
         "flex-col",
-        "w-full",
+        /*
+         * "w-full" is deliberately gone. It is Lumo's .w-full {width:100%}, the same specificity as
+         * .login-card-width and imported later, so it won and the card filled the page (measured:
+         * 1236px wide). The width now comes from one class only.
+         */
+        "login-card-width",
         "text-s",
-        "shadow-l",
-        "min-width-300px",
-        "max-width-15vw",
-        "pb-l",
-        "pr-l",
-        "pl-l");
+        /*
+         * "shadow-l" is gone: it is Lumo's .shadow-l {box-shadow: var(--lumo-box-shadow-l)}, the same
+         * specificity (0,1,0) as .login-card-width and imported later, so it won and the card kept
+         * the exact two-blur shadow this change set out to remove. Measured: computed box-shadow was
+         * still "0 3px 18px -2px rgba(28,55,90,.16), 0 12px 48px -6px rgba(28,50,79,.38)".
+         *
+         * The same tie already bit this card once, with "w-full". Do not add Lumo utility classes here
+         * that set a property .login-card-width also sets in login-view.css.
+         */
+        /*
+         * p-l, not "pb-l", "pr-l", "pl-l".
+         *
+         * Those three left the top edge unpadded, so the "Log in" heading rendered 1px from the
+         * card's top border -- measured: firstChildOffsetFromCardTop was 1. The other cards had the
+         * same fault from a different cause (border-box, padding-bottom + padding-inline only).
+         */
+        "p-l");
   }
 
   private void createNotificationLayout() {

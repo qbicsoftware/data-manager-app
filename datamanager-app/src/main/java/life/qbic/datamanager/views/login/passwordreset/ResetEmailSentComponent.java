@@ -23,7 +23,7 @@ public class ResetEmailSentComponent extends Div {
   @Serial
   private static final long serialVersionUID = -1138757655198857262L;
 
-  private final Button loginButton = new Button("Login");
+  private final Button loginButton = new Button("Log in");
 
 
   private final H2 titleSpan = new H2("Check your inbox");

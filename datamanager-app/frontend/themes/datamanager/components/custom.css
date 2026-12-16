@@ -13,6 +13,7 @@
 @import "footer.css";
 @import "groups.css";
 @import "image.css";
+@import "landing.css";
 @import "info.css";
 @import "icon.css";
 @import "main.css";
@@ -25,7 +26,10 @@
 @import "span.css";
 @import "spreadsheet.css";
 @import "toggle-button.css";
-@import "vaadin-custom.css";
+/* vaadin-custom.css is imported by styles.css, after this file, so its Lumo overrides come last in
+   the cascade. Import it here too and Vaadin reports the duplicate as "Cyclic CSS @import
+   statements detected and skipped"; import it nowhere and its rules never load. There is exactly
+   one import, and it is in styles.css. */
 @import "virtuallist.css";
 @import "toast.css";
 @import "pagination.css";

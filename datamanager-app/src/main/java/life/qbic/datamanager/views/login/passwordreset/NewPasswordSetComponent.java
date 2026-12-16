@@ -24,7 +24,7 @@ public class NewPasswordSetComponent extends Div {
   @Serial
   private static final long serialVersionUID = -1138757655198857262L;
 
-  private final Button loginButton = new Button("Login");
+  private final Button loginButton = new Button("Log in");
 
   public NewPasswordSetComponent() {
     addClassName("new-password-set-component");

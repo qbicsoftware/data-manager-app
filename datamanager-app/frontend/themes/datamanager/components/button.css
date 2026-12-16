@@ -19,9 +19,42 @@
   font-size: var(--lumo-font-size-s)
 }
 
+/*
+ * The one primary-button fill and hover, in one place.
+ *
+ * Everything that must look like a primary button reads these tokens: the Vaadin Button itself, an
+ * anchor wearing the button look, and any page-specific button. Hover is read from the token rather
+ * than restated per selector, which is the point.
+ */
+:root {
+  --dm-primary-fill: var(--lumo-button-primary-background-color, var(--lumo-primary-color));
+  /*
+   * 1.19:1 against the rest fill, measured, which is what makes it perceivable.
+   *
+   * This replaces a black overlay at 5% opacity (vaadin-button.primary .button:hover::before),
+   * which composited to rgb(0, 101, 233) over #006af5. That is a 1.085:1 change -- a 17/255 total
+   * channel delta that reads as no change at all in use. It was the app's original hover, and
+   * copying it faithfully is exactly why the landing page's primary button appeared to have no
+   * hover signal.
+   *
+   * Measured scale, rest fill #006af5 against a black overlay:
+   *   5%  -> 1.085:1   the old value, imperceptible
+   *   10% -> 1.193:1   chosen
+   *   20% -> 1.415:1   emphatic
+   * 10% is enough to be unmistakable without turning the button into a different colour.
+   *
+   * Written as a SOLID, not as another overlay: --lumo-primary-color-50pct is translucent, so it
+   * composites toward whatever is behind it and cannot serve as a fixed hover colour.
+   *
+   * White label contrast improves with it, from 5.20:1 to 5.72:1, so the stronger hover costs
+   * nothing in accessibility.
+   */
+  --dm-primary-fill-hover: #005fdc;
+}
+
 /* Styles recreated from vaadin lumo theme */
 vaadin-button.primary {
-  background-color: var(--lumo-button-primary-background-color, var(--lumo-primary-color));
+  background-color: var(--dm-primary-fill);
   color: var(--lumo-button-primary-color, var(--lumo-primary-contrast-color));
   font-weight: 600;
   min-width: calc(var(--lumo-button-size) * 2.5);
@@ -46,8 +79,15 @@ vaadin-button.primary .button::before {
   background-color: black;
 }
 
+/*
+ * The alpha is removed, not restated.
+ *
+ * The hover is now a solid colour read from --dm-primary-fill-hover, so a black overlay would
+ * darken it a second time on top of the token and the two would disagree again. Keeping the rule and
+ * setting it to zero leaves nothing behind that a later reader could mistake for the real hover.
+ */
 vaadin-button.primary .button:hover::before {
-  opacity: 0.05;
+  opacity: 0;
 }
 
 vaadin-button.tertiary {
@@ -58,4 +98,59 @@ vaadin-button.tertiary {
 
 vaadin-button {
   cursor: pointer;
+}
+
+/*
+ * The anchor-as-button, drawing on the SAME tokens as vaadin-button.primary above.
+ *
+ * Vaadin's theme selectors are element selectors (vaadin-button, vaadin-button.primary), so adding
+ * the class "vaadin-button" to an <a> matches nothing: the element is still an anchor. This block
+ * gives the anchor the same treatment explicitly, so a control that must be a real link (so it can
+ * be middle-clicked, opened in a new tab, and shown as a URL on hover) renders exactly like the
+ * app's own buttons instead of as a differently-shaped second control for the same verb.
+ *
+ * It deliberately restates no colour of its own. Measured before this: the masthead's "Log in" was
+ * a 34px-high, square-cornered, transparent anchor and its hover was a solid #005fdb -- brighter
+ * than the rest of the application, because I had restated the fill instead of reading it.
+ *
+ * Scoped to .vaadin-button-as-link so nothing here can restyle an ordinary content link.
+ */
+a.vaadin-button-as-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: var(--lumo-button-size, 2.25rem);
+  padding: 0 calc(var(--lumo-button-size, 2.25rem) / 3);
+  border-radius: var(--lumo-border-radius-m);
+  font-family: inherit;
+  font-size: var(--lumo-font-size-m);
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--lumo-primary-text-color, var(--lumo-primary-color));
+  background-color: transparent;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+a.vaadin-button-as-link:hover {
+  text-decoration: none;
+  background-color: var(--lumo-contrast-5pct);
+}
+
+a.vaadin-button-as-link.primary {
+  background-color: var(--dm-primary-fill);
+  color: var(--lumo-primary-contrast-color);
+  font-weight: 600;
+}
+
+a.vaadin-button-as-link.primary:hover {
+  background-color: var(--dm-primary-fill-hover);
+}
+
+a.vaadin-button-as-link:focus-visible {
+  outline: 2px solid var(--lumo-primary-color);
+  outline-offset: 2px;
 }

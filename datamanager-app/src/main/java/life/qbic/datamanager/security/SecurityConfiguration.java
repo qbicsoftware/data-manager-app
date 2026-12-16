@@ -4,6 +4,7 @@ import static com.vaadin.flow.spring.security.VaadinSecurityConfigurer.vaadin;
 import static java.util.Objects.requireNonNull;
 
 import com.vaadin.flow.spring.security.VaadinDefaultRequestCache;
+import life.qbic.datamanager.views.AppRoutes;
 import life.qbic.datamanager.views.login.LoginLayout;
 import life.qbic.identity.application.security.QBiCPasswordEncoder;
 import life.qbic.identity.application.throttle.AuthAttemptThrottle;
@@ -107,6 +108,18 @@ public class SecurityConfiguration {
             .tokenEndpoint(token -> token
                 .accessTokenResponseClient(accessTokenResponseClient())));
 
+    /*
+     * Only the session cookies are cleared here; the redirect target is set on loginView above.
+     *
+     * The cookie names are Tomcat's defaults. They are deleted explicitly as well as invalidated
+     * because a browser that has been handed a JSESSIONID will keep sending a stale one after
+     * logout, and each fresh session then drags an orphaned cookie along.
+     */
+    http.logout(logout -> logout
+        .invalidateHttpSession(true)
+        .clearAuthentication(true)
+        .deleteCookies("JSESSIONID", "remember-me"));
+
     // Server-side throttling for the password login (AUTH-NFR-03, #1682).
     //
     // Registered BEFORE UsernamePasswordAuthenticationFilter, because a throttled attempt must be
@@ -119,8 +132,24 @@ public class SecurityConfiguration {
     // attempts" message would tell an attacker their target is real (decision B4).
     http.addFilterBefore(loginThrottleFilter(), UsernamePasswordAuthenticationFilter.class);
 
+    // {@code loginView}'s SECOND argument is the logout success URL, not a login detail.
+    //
+    // This used to be "/login?logout=true", and nothing in LoginLayout ever read that query
+    // parameter, so signing out landed on a bare login form: it read as "you are still inside the
+    // application" and offered no way forward except to sign back in. It now lands on the landing
+    // page, which is the product page and carries the sign-in control if the reader wants it back.
+    //
+    // The destination MUST be set here and cannot be set with http.logout(...).logoutSuccessUrl():
+    // VaadinSecurityConfigurer.customizeLogout calls configurer.logoutSuccessHandler(...) during
+    // http.build(), i.e. after our configuration lambda has run, so it overwrites whatever target
+    // was set earlier. Measured while chasing this: a logoutSuccessUrl on http.logout was silently
+    // discarded and the request still went to /login?logout=true.
+    //
+    // Built from contextPath because this is a server-side redirect issued outside Vaadin's
+    // router -- there is no route class to resolve here, so the prefix has to be applied by hand.
+    // AppRoutes.LANDING, not a literal, so the route and this redirect cannot drift.
     http.with(vaadin(), vaadin -> vaadin
-        .loginView(LoginLayout.class, contextPath + "/login?logout=true"));
+        .loginView(LoginLayout.class, contextPath + "/" + AppRoutes.LANDING));
     return http.build();
   }
 
