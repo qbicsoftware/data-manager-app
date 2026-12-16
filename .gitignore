@@ -88,3 +88,7 @@ target/datamanager-sbom.json
 # python bytecode from scripts/security
 __pycache__/
 *.pyc
+
+# Mock-up runtime: generated database, throwaway vault, screenshots and logs.
+# Recreated from scratch by ./scripts/mockup/run.sh --clean, never committed.
+.mockup/

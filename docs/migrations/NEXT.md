@@ -1,6 +1,6 @@
 # Migration: next release
 
-**Current pom version:** 1.20.5
+**Current pom version:** 1.20.6
 **Target release version:** TBD *(renamed to `released/v<version>.md` at release cut)*
 **Status:** under development
 
@@ -10,6 +10,24 @@
 
 For the migration documentation structure, see [`README.md`](README.md).
 
+> **Carried over from v1.20.6 — not yet satisfied.** These were explicitly deferred by
+> [`released/v1.20.6.md`](released/v1.20.6.md) and nothing here changes them. Do not treat their
+> absence as a gap in the next release until the owning issue says otherwise.
+>
+> - **`FEAT-AUTH-FLOWS-05` / #1683** — ORCID-only accounts still have
+>   `encryptedPassword IS NULL`. The set-password backfill is a *procedure*, not a script; it needs no
+>   schema change because `user_verification_token` already carries the `SET_PASSWORD` purpose. The
+>   open execution questions are in [`released/v1.20.4.md`](released/v1.20.4.md) §"Not in this
+>   release".
+> - **#1691** — per-origin throttling is implemented and ships **off**. What remains is the
+>   deployment half, which is not in this repository: HAProxy must *replace* `X-Forwarded-For`,
+>   and `server.forward-headers-strategy=native` plus
+>   `qbic.auth-throttle.login.origin.enabled=true` must be set. See
+>   [`released/v1.20.5.md`](released/v1.20.5.md) and
+>   [`docs/operations/installation-and-administration.md`](../operations/installation-and-administration.md)
+>   §1.7.
+> - **#1669** — retention/purge for `user_verification_token` and `auth_attempt`. Both tables grow
+>   without bound until it lands.
 ## Read this first
 
 This release adds self-governed MFA, an audit trail for the second-factor lifecycle, and removes

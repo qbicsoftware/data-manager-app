@@ -245,8 +245,10 @@ org.jgroups:jgroups:jar:5.3.13.Final = noSig
 org.jobrunr:*:* = 0x841496C7067739E5EEAE6626031C0B38EEB33EF8
 
 # org.json via license-maven-plugin -> odfdom-java (build-time)
-org.json:json:jar:20231013 = 0xFB35C8D02B4724DADA23DE0AFD116C1969FCCFF3
-org.json:json:pom:20231013 = 0xFB35C8D02B4724DADA23DE0AFD116C1969FCCFF3
+# Same release key (Sean Leary) for all versions; 20251224 came in with
+# license-maven-plugin 2.10.1 -> odfdom-java 0.13.0.
+org.json:json:jar:* = 0xFB35C8D02B4724DADA23DE0AFD116C1969FCCFF3
+org.json:json:pom:* = 0xFB35C8D02B4724DADA23DE0AFD116C1969FCCFF3
 
 # nuiton-processor via license-maven-plugin (build-time)
 # 1.3 is what license-maven-plugin 2.7.1 pulled in, 1.4 is what 2.8.0
@@ -257,8 +259,16 @@ org.nuiton.processor:nuiton-processor:jar:1.4 = 0x8C91FA79AE8556710867A977E9056E
 org.nuiton.processor:nuiton-processor:pom:1.4 = 0x8C91FA79AE8556710867A977E9056E22014A6ED2
 
 # odfdom-java via license-maven-plugin (build-time)
+# 0.12.0 is signed by Michael Stahl <mst@libreoffice.org>.
 org.odftoolkit:odfdom-java:jar:0.12.0 = 0x38986C6D418B8E8DB39B96E2FCB440888750FA22
 org.odftoolkit:odfdom-java:pom:0.12.0 = 0x38986C6D418B8E8DB39B96E2FCB440888750FA22
+# 0.13.0 (pulled in by license-maven-plugin 2.10.1) is signed by
+# Svante Schubert <Svante.Schubert@gmail.com>, ODF Toolkit maintainer, using his
+# "Maven Repro Key". Signature was verified against the published .asc
+# (good signature, made 2026-01-23). The key itself expired 2023-10-13, and the
+# plugin does not check key expiry (s4u/pgpverify-maven-plugin#643).
+org.odftoolkit:odfdom-java:jar:0.13.0 = 0x05BE82F3F005BA84597D7F25EAFBA1450EFFB0A1
+org.odftoolkit:odfdom-java:pom:0.13.0 = 0x05BE82F3F005BA84597D7F25EAFBA1450EFFB0A1
 
 # jaxb-svg11 via docx4j
 org.plutext:jaxb-svg11:jar:11.4.0 = 0x4F12076DB0F61138303CC361C641C2A9AFA87A3B
