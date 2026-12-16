@@ -5,7 +5,6 @@ import static java.util.Objects.requireNonNull;
 import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.dependency.CssImport;
 import com.vaadin.flow.component.dependency.JsModule;
-import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Anchor;
@@ -39,7 +38,6 @@ import life.qbic.identity.domain.model.mfa.RecoveryCodes;
 import life.qbic.identity.domain.model.mfa.Totp;
 import life.qbic.datamanager.security.mfa.MfaPendingLogin;
 import life.qbic.datamanager.security.mfa.MfaSessionCompletion;
-import life.qbic.identity.application.mfa.MfaReenrolmentService;
 import life.qbic.datamanager.security.mfa.MfaSessionState;
 import life.qbic.datamanager.views.account.RecoveryCodeCountNotice;
 import life.qbic.datamanager.views.landing.LandingPageLayout;
@@ -97,7 +95,7 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
   private final transient SecondFactorVerificationService verificationService;
   private final transient RecoveryCodeService recoveryCodeService;
   private final transient MfaSessionCompletion sessionCompletion;
-  private final transient MfaReenrolmentService reenrolmentService;
+  private final String contactEmail;
   /**
    * Consulted only to render the wait, never to decide the refusal.
    *
@@ -117,6 +115,8 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
   private final Button useRecovery = new Button();
   private final Div codeSection = new Div();
   private final Div recoverySection = new Div();
+  private final Div links = new Div();
+  private final Paragraph noFactorLeft = new Paragraph();
   private final Div form = new Div();
 
   private MfaPendingLogin pending;
@@ -134,7 +134,6 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
 
   public SecondFactorView(SecondFactorVerificationService verificationService,
       RecoveryCodeService recoveryCodeService, MfaSessionCompletion sessionCompletion,
-      MfaReenrolmentService reenrolmentService,
       @Value("${qbic.communication.contact.email}") String contactEmail,
       AuthAttemptThrottle throttle) {
     this.verificationService = requireNonNull(verificationService,
@@ -143,8 +142,7 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
         "recoveryCodeService must not be null");
     this.sessionCompletion = requireNonNull(sessionCompletion,
         "sessionCompletion must not be null");
-    this.reenrolmentService = requireNonNull(reenrolmentService,
-        "reenrolmentService must not be null");
+    this.contactEmail = requireNonNull(contactEmail, "contactEmail must not be null");
     this.throttle = throttle;
 
     // Top-aligned, not centred: the card is taller than the login card, and centring a too-tall
@@ -233,9 +231,10 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
     //
     // So it names a contact, states plainly that email cannot grant a reset, and points at the
     // identity check that has to happen instead. The address comes from configuration.
-    Paragraph noFactorLeft = new Paragraph(
-        "Lost your authenticator app and your recovery codes? A reset needs identity verification "
-            + "and cannot be granted by email. Ask QBiC support who can verify you: ");
+    noFactorLeft.setText(
+        "Lost your authenticator app and your recovery codes? Without them, you cannot sign in or "
+            + "recover access yourself. E-mail QBiC support from your account's e-mail address and "
+            + "make an appointment to verify your identity: ");
     noFactorLeft.add(new Anchor("mailto:" + contactEmail, contactEmail));
 
     RouterLink useAnotherAccount = new RouterLink("Use a different account", LoginLayout.class);
@@ -249,7 +248,7 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
     Div heading = new Div(shield, new H2("Second factor"));
     heading.addClassName("second-factor-heading");
 
-    Div links = new Div(useRecovery);
+    links.add(useRecovery);
     links.addClassName("second-factor-links");
 
     form.add(heading, instructions, codeSection, recoverySection, links, noFactorLeft,
@@ -301,8 +300,28 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
       return;
     }
     pending = candidate.get();
+    restoreChallengeForm();
     // A refresh must not hand back a clean form to an account that is still blocked.
     showThrottledNoticeIfBlocked();
+  }
+
+  /**
+   * Restores the challenge controls after the same UI instance rendered the grace-expired state.
+   *
+   * <p>This view is {@code @UIScope}, so a visitor who was refused at the grace deadline and then
+   * signs in as another account in the same browser reuses the instance. Restoring every section
+   * explicitly keeps the challenge from rendering half-hidden after such a switch.</p>
+   */
+  private void restoreChallengeForm() {
+    instructions.setVisible(true);
+    links.setVisible(true);
+    noFactorLeft.setVisible(true);
+    codeSection.setVisible(true);
+    recoverySection.setVisible(false);
+    clearErrorSpan(error);
+    clearErrorSpan(recoveryError);
+    instructions.setText("Enter the six-digit code from your authenticator app.");
+    useRecovery.setText("Use a recovery code instead");
   }
 
   /**
@@ -600,61 +619,35 @@ public class SecondFactorView extends VerticalLayout implements BeforeEnterObser
   }
 
   /**
-   * The state after the enrolment window ran out: no code to enter, and a way forward that exists.
+   * The state after the enrolment window ran out: the session was refused, and the user must seek
+   * identity verification.
    *
-   * <p>The previous copy said "ask an administrator to re-enrol you". There was no such action — the
-   * grace window cannot be reopened by the application, and no administrator has a button that grants
-   * one — so it sent users to a person who could only escalate to a database update. The button below
-   * is the recovery path that exists: a one-time link to this account's mailbox, which opens the
-   * enrolment page without granting a factor (finishing it still needs the device).</p>
-   *
-   * <p>An account with <b>an active factor</b> gets no link from this button; the service refuses it
-   * silently, because a mailbox must not be the way past a factor that already exists. That user needs
-   * identity verification by the helpdesk, and the copy below says so.</p>
+   * <p>A missed grace period means the password was known while no second factor protected the
+   * account, so the application cannot rule out that the e-mail address and password were
+   * compromised. Offering a mailbox setup link here would let control of that mailbox become the
+   * way back in. The user is signed out, no recovery code exists for an account that never enrolled,
+   * and the only path forward is to contact support from the account's e-mail address and arrange
+   * an appointment to verify their identity.</p>
    */
   private void showGraceExpired() {
     codeSection.setVisible(false);
     recoverySection.setVisible(false);
+    instructions.setVisible(false);
+    links.setVisible(false);
+    noFactorLeft.setVisible(false);
     error.setVisible(false);
 
     Paragraph expired = new Paragraph(
-        "Your enrolment window for two-factor authentication has passed, and signing in needs a "
-            + "factor. You can set one up now: we send a one-time link to your account's e-mail "
-            + "address.");
-    Button sendLink = new Button("E-mail me a setup link");
-    sendLink.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-    sendLink.addClickListener(event -> {
-      if (pending == null) {
-        UI.getCurrent().getPage().setLocation(loginPath());
-        return;
-      }
-      // The same call for every account state; the service answers uniformly (AUTH-NFR-03), so this
-      // page cannot be used to learn whether an address has an account.
-      reenrolmentService.request(pending.email(), Instant.now());
-      sendLink.setEnabled(false);
-      Span sent = new Span(
-          "If that address belongs to an account without a factor, the link is on its way. It works "
-              + "once and expires after 15 minutes.");
-      sent.addClassName("second-factor-notice");
-      form.add(sent);
-    });
+        "Your enrolment window for two-factor authentication has passed, and you have been "
+            + "signed out. Because we cannot verify that your e-mail address and password were not "
+            + "compromised, you can no longer sign in or set up a second factor yourself.");
+    Paragraph contact = new Paragraph(
+        "To regain access, e-mail QBiC support from your account's e-mail address and make an "
+            + "appointment to verify your identity: ");
+    contact.add(new Anchor("mailto:" + contactEmail, contactEmail));
+    contact.addClassName("second-factor-support");
 
-    Paragraph noMailbox = new Paragraph(
-        "No access to that mailbox, or an authenticator app you no longer have? A reset then needs "
-            + "identity verification and cannot be granted by e-mail. Ask QBiC support who can verify "
-            + "you in person.");
-    noMailbox.addClassName("second-factor-support");
-
-    form.add(expired, sendLink, noMailbox);
-  }
-
-  /**
-   * @return the login path including the context path, e.g. {@code /dev/login}
-   */
-  private static String loginPath() {
-    var request = VaadinService.getCurrentRequest();
-    String contextPath = request == null ? "" : request.getContextPath();
-    return (contextPath == null ? "" : contextPath) + "/login";
+    form.add(expired, contact);
   }
 
   /**

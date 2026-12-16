@@ -117,9 +117,11 @@ class MfaChallengeEnforcementFilterSpec extends Specification {
         when:
         filterFor(MfaPolicyMode.REQUIRED).doFilter(request, response, chain)
 
-        then:
+        then: "the session is signed out and the user is told why"
+        1 * session.removeAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)
         1 * response.sendRedirect(CONTEXT_PATH + "/login/second-factor?graceExpired")
         0 * chain.doFilter(_, _)
+        SecurityContextHolder.context.authentication == null
     }
 
     // ---------------------------------------------------------------- enrolment due (registration path)
