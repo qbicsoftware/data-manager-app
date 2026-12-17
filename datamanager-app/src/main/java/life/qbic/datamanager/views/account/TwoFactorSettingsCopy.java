@@ -151,9 +151,13 @@ public final class TwoFactorSettingsCopy {
    * The body of the notice shown right after a recovery code was redeemed.
    *
    * <p>For an empty set it names the loss and the one action that still exists: regenerating the
-   * recovery codes issues a fresh set without replacing the authenticator app. It says nothing about
-   * e-mail, because mailbox control must never read as the way past a factor (ADR 0011 B1) — and a
-   * user in exactly this state is the one most likely to go looking for that shortcut.</p>
+   * recovery codes issues a fresh set without replacing the authenticator app. With only one code
+   * left, the set is nearly spent and regenerating it is still the right advice. With at least two
+   * codes left, the user has plenty of recovery capacity; the more useful action is to restore the
+   * second factor they could not use at sign-in, so the notice points them at fixing the
+   * authenticator app instead. It says nothing about e-mail, because mailbox control must never read
+   * as the way past a factor (ADR 0011 B1) — and a user in exactly this state is the one most likely
+   * to go looking for that shortcut.</p>
    *
    * @param unusedCodes how many codes are left; negative is treated as none
    * @return the body text
@@ -164,9 +168,12 @@ public final class TwoFactorSettingsCopy {
           + "codes to get a fresh set — without them, losing access to your app means you cannot "
           + "sign in by yourself.";
     }
-    return "You signed in with a recovery code. " + unusedCodes
-        + (unusedCodes == 1 ? " code is" : " codes are")
-        + " still unused. Regenerate your recovery codes to get a fresh set.";
+    if (unusedCodes == 1) {
+      return "You signed in with a recovery code. 1 code is still unused. Regenerate your recovery "
+          + "codes to get a fresh set.";
+    }
+    return "You signed in with a recovery code. Make sure your authenticator app is set up correctly "
+        + "or add a new one from the two-factor settings.";
   }
 
   /**

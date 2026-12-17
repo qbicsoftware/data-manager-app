@@ -89,14 +89,39 @@ class LastRecoveryCodeWarningSpec extends Specification {
 
     where:
     left | expected
-    4    | "4 codes are still unused"
-    2    | "2 codes are still unused"
     1    | "1 code is still unused"
   }
 
   def "a single remaining code reads as singular, not '1 codes'"() {
     expect:
     !TwoFactorSettingsCopy.recoveryCodesLeftBody(1).contains("1 codes")
+  }
+
+  def "with one code left the notice still recommends regenerating the set"() {
+    given:
+    def body = TwoFactorSettingsCopy.recoveryCodesLeftBody(1).toLowerCase()
+
+    expect:
+    body.contains("regenerate your recovery codes")
+    body.contains("fresh set")
+  }
+
+  @Unroll
+  def "with #left codes left the notice directs the user to fix their second factor instead of regenerating"() {
+    given:
+    def body = TwoFactorSettingsCopy.recoveryCodesLeftBody(left)
+    def expected = "You signed in with a recovery code. Make sure your authenticator app is set up " +
+        "correctly or add a new one from the two-factor settings."
+
+    expect: "the notice tells the user to fix or replace the authenticator app"
+    body == expected
+
+    and: "it does not ask for new recovery codes while several remain"
+    !body.toLowerCase().contains("regenerate")
+    !body.toLowerCase().contains("fresh set")
+
+    where:
+    left << [2, 4, 9]
   }
 
   def "a spent set and a nearly-spent set are different messages"() {
