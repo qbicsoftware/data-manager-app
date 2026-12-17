@@ -482,7 +482,7 @@ through an address they control.
 ### Helpdesk script
 
 1. Confirm the caller can receive mail at the account address.
-2. Tell them to use **"Forgot your password"** on the login page — once.
+2. Tell them to use **"Forgot password"** on the login page — once.
 3. Never ask for or accept an ORCID password or any ORCID credentials.
 4. If a user has **two accounts holding the same ORCID iD**, they must sign in to the other account and
    disconnect the iD there first. There is no self-service way to do it from the first account and no
@@ -523,7 +523,7 @@ SELECT COUNT(*) FROM users WHERE encryptedPassword IS NULL AND active = 0;  -- r
 - [ ] *Settings → Profile* shows either "Connect ORCiD iD" or the linked iD with a Disconnect action.
 - [ ] Connecting an iD completes and the iD appears with a working public-record link.
 - [ ] Disconnecting removes it and the group returns to the Connect state.
-- [ ] A passwordless account can set a password via "Forgot your password" and then sign in without
+- [ ] A passwordless account can set a password via "Forgot password" and then sign in without
       ORCID.
 - [ ] The application starts; a startup failure naming the ORCID issuer is a configuration error.
 

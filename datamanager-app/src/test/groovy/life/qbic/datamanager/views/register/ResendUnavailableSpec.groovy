@@ -3,21 +3,16 @@ package life.qbic.datamanager.views.register
 import com.vaadin.flow.component.Component
 import com.vaadin.flow.component.UI
 import com.vaadin.flow.component.html.Span
-import com.vaadin.flow.router.BeforeEnterEvent
-import com.vaadin.flow.router.Location
-import com.vaadin.flow.router.NavigationTrigger
-import com.vaadin.flow.router.QueryParameters
-import com.vaadin.flow.router.RouteParameters
-import com.vaadin.flow.router.Router
+import com.vaadin.flow.router.*
 import com.vaadin.flow.server.RouteRegistry
 import com.vaadin.flow.server.VaadinService
 import com.vaadin.flow.server.VaadinSession
 import life.qbic.identity.api.UserInfo
 import life.qbic.identity.api.UserInformationService
+import life.qbic.identity.api.VerificationLinkService
 import life.qbic.identity.application.communication.EmailService
 import life.qbic.identity.application.throttle.AuthAttemptThrottle
 import life.qbic.identity.application.user.policy.EmailConfirmationLinkSupplier
-import life.qbic.identity.api.VerificationLinkService
 import life.qbic.identity.domain.repository.AuthAttemptCounter
 import spock.lang.Specification
 import spock.lang.Unroll
@@ -105,7 +100,7 @@ class ResendUnavailableSpec extends Specification {
     then: 'neither re-registration nor a password reset is suggested, because both silently do nothing'
     def lower = text(view).toLowerCase()
     !lower.contains('register again')
-    !lower.contains('forgot your password')
+    !lower.contains('forgot password')
   }
 
   def "with a valid pending registration the resend link is still offered"() {

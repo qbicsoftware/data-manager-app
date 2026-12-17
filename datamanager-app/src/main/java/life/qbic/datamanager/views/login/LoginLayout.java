@@ -1,6 +1,5 @@
 package life.qbic.datamanager.views.login;
 
-import static java.util.Objects.requireNonNull;
 import static life.qbic.logging.service.LoggerFactory.logger;
 
 import com.vaadin.flow.component.ComponentEventListener;
@@ -33,7 +32,6 @@ import life.qbic.datamanager.views.notifications.ErrorMessage;
 import life.qbic.datamanager.views.projects.overview.ProjectOverviewMain;
 import life.qbic.datamanager.views.register.UserRegistrationMain;
 import life.qbic.logging.api.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -134,7 +132,7 @@ public class LoginLayout extends VerticalLayout implements HasUrlParameter<Strin
     // it was registered through the provider. The sentence names no account and no address, and it is
     // true for everyone who reads it.
     var orcidNotice = new Span(new Text(
-        "Signed in with ORCiD before? Use \"Forgot your password\" once to set a password for this "
+        "Signed in with ORCiD before? Use \"Forgot password\" once to set a password for this "
             + "account."));
     orcidNotice.addClassName("login-orcid-notice");
 

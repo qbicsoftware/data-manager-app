@@ -97,7 +97,7 @@ public class UserRegistrationComponent extends Div {
 
   private void addRoutingLinks() {
     RouterLink resetLink = new RouterLink("RESET", ResetPasswordMain.class);
-    Span resetSpan = new Span(new Text("Forgot your password? "), resetLink);
+    Span resetSpan = new Span(new Text("Forgot password? "), resetLink);
     add(resetSpan);
   }
 

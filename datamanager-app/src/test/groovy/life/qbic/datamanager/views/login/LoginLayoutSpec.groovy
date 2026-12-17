@@ -5,17 +5,11 @@ import com.vaadin.flow.component.html.Span
 import com.vaadin.flow.component.page.History
 import com.vaadin.flow.component.page.Page
 import com.vaadin.flow.dom.Element
-import com.vaadin.flow.router.BeforeEnterEvent
-import com.vaadin.flow.router.Location
-import com.vaadin.flow.router.NavigationTrigger
-import com.vaadin.flow.router.RouteParameters
-import com.vaadin.flow.router.Router
+import com.vaadin.flow.router.*
 import com.vaadin.flow.server.RouteRegistry
 import com.vaadin.flow.server.VaadinService
 import life.qbic.datamanager.views.projects.overview.ProjectOverviewMain
 import life.qbic.datamanager.views.register.UserRegistrationMain
-import life.qbic.identity.application.user.IdentityService
-import life.qbic.identity.domain.repository.UserRepository
 import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.authority.AuthorityUtils
@@ -130,7 +124,7 @@ class LoginLayoutSpec extends Specification {
         .collect { (it.text ?: '').toLowerCase() }
 
     expect: 'there is a notice pointing at the password reset'
-    texts.any { it.contains('forgot your password') }
+    texts.any { it.contains('forgot password') }
 
     and: 'it mentions ORCID, because that is the account the reader remembers using'
     texts.any { it.contains('orcid') }
@@ -144,7 +138,7 @@ class LoginLayoutSpec extends Specification {
     // The notice is rendered in the constructor, not behind a check on a query parameter or a lookup.
     // If it ever becomes conditional, this assertion should be replaced by one that proves the
     // condition cannot be probed — but it must not quietly become conditional.
-    texts.count { it.contains('forgot your password') } == 1
+    texts.count { it.contains('forgot password') } == 1
   }
 
   def "the login page still offers no ORCID sign-in"() {

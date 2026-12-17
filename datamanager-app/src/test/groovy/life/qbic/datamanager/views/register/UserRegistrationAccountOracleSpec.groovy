@@ -144,7 +144,7 @@ class UserRegistrationAccountOracleSpec extends Specification {
 
     expect: 'a visitor who chose a password is told how to recover from forgetting it'
     component.children.toList().findAll { it instanceof Span }.any {
-      it.text.toLowerCase().contains('forgot your password')
+      it.text.toLowerCase().contains('forgot password')
     }
   }
 

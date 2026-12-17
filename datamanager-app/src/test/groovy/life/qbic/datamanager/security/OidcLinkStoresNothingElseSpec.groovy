@@ -1,13 +1,12 @@
 package life.qbic.datamanager.security
 
 import life.qbic.identity.api.OidcLinkOutcomeMessage
+import life.qbic.identity.application.user.OidcLinkServiceImpl
 import life.qbic.identity.domain.model.EmailAddress
 import life.qbic.identity.domain.model.EncryptedPassword
 import life.qbic.identity.domain.model.FullName
 import life.qbic.identity.domain.model.User
-import life.qbic.identity.domain.model.UserId
 import life.qbic.identity.domain.repository.UserRepository
-import life.qbic.identity.application.user.OidcLinkServiceImpl
 import spock.lang.Specification
 import spock.lang.Unroll
 
@@ -61,7 +60,7 @@ class OidcLinkStoresNothingElseSpec extends Specification {
   def "linking does not touch the email address, which is the authentication identifier"() {
     // AUTH-R-06: exactly one identifier, the verified email. The ORCID record's email is an unverified
     // attribute of a public profile; overwriting the local one with it would let whoever controls an
-    // ORCID record repoint an account to their own mailbox and then use "forgot your password".
+    // ORCID record repoint an account to their own mailbox and then use "forgot password".
     given:
     def user = account()
     userRepository.findById(user.id()) >> Optional.of(user)
