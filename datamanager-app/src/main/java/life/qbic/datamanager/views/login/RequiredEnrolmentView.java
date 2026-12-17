@@ -209,6 +209,11 @@ public class RequiredEnrolmentView extends VerticalLayout implements BeforeEnter
     code.setAllowedCharPattern("\\d");
     code.setAutofocus(true);
     code.setPlaceholder("123456");
+    // Password managers and phone keyboards recognise a TOTP field by this hint, not by its label or
+    // placeholder. Vaadin 25's Autocomplete enum has no ONE_TIME_CODE constant, so the HTML attribute
+    // is set directly. inputmode gives touch keyboards a numeric pad.
+    code.getElement().setAttribute("autocomplete", "one-time-code");
+    code.getElement().setAttribute("inputmode", "numeric");
 
     Button verify = new Button("Verify and continue");
     verify.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
