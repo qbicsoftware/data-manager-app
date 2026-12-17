@@ -8,14 +8,13 @@ import com.vaadin.flow.component.Text;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.Span;
-import com.vaadin.flow.router.BeforeEvent;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
-import com.vaadin.flow.router.NotFoundException;
-import com.vaadin.flow.server.VaadinSession;
+import com.vaadin.flow.router.BeforeEvent;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.router.RouterLink;
+import com.vaadin.flow.server.VaadinSession;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 import java.time.Duration;
 import java.util.Optional;
@@ -37,7 +36,6 @@ import life.qbic.identity.application.throttle.AuthAttemptThrottle;
 import life.qbic.identity.application.throttle.ClientOriginResolver;
 import life.qbic.identity.application.user.policy.EmailConfirmationLinkSupplier;
 import life.qbic.logging.api.Logger;
-import life.qbic.projectmanagement.application.authorization.QbicOidcUser;
 import life.qbic.projectmanagement.application.authorization.QbicUserDetails;
 import life.qbic.projectmanagement.application.communication.CommunicationException;
 import org.springframework.security.core.Authentication;
@@ -241,10 +239,6 @@ public class EmailConfirmationMain extends Main implements BeforeEnterObserver {
     return hours == 1 ? "1 hour" : hours + " hours";
   }
 
-  private boolean isAlreadyActiveUser(QbicOidcUser oidcUser) {
-    return isAlreadyActiveUser(oidcUser.getQbicUserId());
-  }
-
   private boolean isAlreadyActiveUser(QbicUserDetails qbicUserDetails) {
     return isAlreadyActiveUser(qbicUserDetails.getUserId());
   }
@@ -344,7 +338,7 @@ public class EmailConfirmationMain extends Main implements BeforeEnterObserver {
     resendVerification.removeAll();
     resendVerification.addClassName("already-confirmed");
     resendVerification.add(new Span(
-        "This address already has a confirmed account. If it is yours, use \"Forgot your password\" "
+        "This address already has a confirmed account. If it is yours, use \"Forgot password\" "
             + "on the login page to regain access."));
   }
 
@@ -385,9 +379,6 @@ public class EmailConfirmationMain extends Main implements BeforeEnterObserver {
     }
     var principal = authentication.getPrincipal();
     // no idea how they ended up here but the account is already active, so they can go to the main page directly
-    if (principal instanceof QbicOidcUser qbicOidcUser && isAlreadyActiveUser(qbicOidcUser)) {
-      event.forwardTo(MainPage.class);
-    }
     if (principal instanceof QbicUserDetails qbicUserDetails && isAlreadyActiveUser(
         qbicUserDetails)) {
       event.forwardTo(MainPage.class);

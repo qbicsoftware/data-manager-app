@@ -1,0 +1,1390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Manager — MFA Testing Round 2 — Handover</title>
+<style>
+  :root{
+    --bg:#f3f6f8; --surface:#fff; --surface-2:#f8fafc;
+    --ink:#15222e; --muted:#5d6d7b; --line:#dce5ec;
+    --brand:#0e4c5c; --brand-2:#0b7285; --brand-soft:#e7f3f5;
+    --ok:#176b43; --ok-bg:#e7f6ee;
+    --fail:#a92218; --fail-bg:#fdecea;
+    --pending:#835a00; --pending-bg:#fff3d1;
+    --auto:#1d4ed8; --auto-bg:#e9efff;
+    --crit:#7a0d0d; --crit-bg:#fbe9e9;
+    --high:#a84b06; --high-bg:#fff0e4;
+    --med:#7c6200; --med-bg:#fff8dc;
+    --low:#4b5563; --low-bg:#f2f4f6;
+    --radius:16px; --shadow:0 10px 30px rgba(15,35,55,.08);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:var(--brand-2);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:#eef3f6;border:1px solid #e0e8ee;padding:1px 4px;border-radius:5px;color:#263845;white-space:nowrap}
+  .wrap{max-width:1220px;margin:0 auto;padding:0 24px}
+
+  .hero{position:relative;overflow:hidden;color:#fff;background:radial-gradient(900px 420px at 85% -10%,rgba(50,190,200,.28),transparent 60%),radial-gradient(700px 380px at 5% 120%,rgba(50,190,200,.18),transparent 60%),linear-gradient(135deg,#082f3a 0%,#0e4c5c 55%,#0b6675 100%);padding:54px 0 40px}
+  .hero::after{content:"";position:absolute;inset:auto -80px -120px auto;width:380px;height:380px;border:1px solid rgba(255,255,255,.12);border-radius:50%;box-shadow:0 0 0 50px rgba(255,255,255,.03),0 0 0 100px rgba(255,255,255,.02)}
+  .eyebrow{display:inline-flex;align-items:center;gap:9px;padding:7px 13px;border:1px solid rgba(255,255,255,.22);border-radius:999px;background:rgba(255,255,255,.08);font-size:.76rem;font-weight:700;letter-spacing:.11em;text-transform:uppercase}
+  .eyebrow::before{content:"";width:8px;height:8px;border-radius:50%;background:#6ee7d8;box-shadow:0 0 0 4px rgba(110,231,216,.15)}
+  h1{margin:18px 0 12px;font-size:clamp(2rem,4.4vw,3.4rem);line-height:1.08;letter-spacing:-.035em;font-weight:800}
+  .lede{max-width:860px;margin:0;color:rgba(255,255,255,.84);font-size:1.08rem}
+  .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+  .meta span{display:inline-flex;align-items:baseline;gap:8px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-size:.83rem;color:rgba(255,255,255,.78)}
+  .meta b{color:#fff;font-weight:700}
+  .toc{display:flex;flex-wrap:wrap;gap:16px;margin-top:24px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);font-size:.85rem}
+  .toc a{color:rgba(255,255,255,.82)}
+  .toc a:hover{color:#fff}
+  .hero .wrap{position:relative;z-index:1}
+
+  main.wrap{padding-top:30px;padding-bottom:46px}
+  .summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:-64px 0 26px;position:relative;z-index:2}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+  .stat .label{display:block;color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+  .stat .value{display:block;margin-top:3px;font-size:2rem;font-weight:850;letter-spacing:-.04em;line-height:1.1}
+  .stat .note{display:block;margin-top:2px;color:var(--muted);font-size:.78rem}
+  .stat.pass .value{color:var(--ok)} .stat.fail .value{color:var(--fail)} .stat.pend .value{color:var(--pending)} .stat.auto .value{color:var(--auto)}
+
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:26px 28px;margin:18px 0;box-shadow:var(--shadow)}
+  .panel h2{margin:0 0 4px;font-size:1.35rem;letter-spacing:-.02em}
+  .panel h2 .num{color:var(--brand-2);font-variant-numeric:tabular-nums;margin-right:7px}
+  .panel h3{margin:22px 0 8px;font-size:1.02rem}
+  .panel p{margin:10px 0;color:#2d3d4a}
+  .sub{color:var(--muted);font-size:.92rem;margin:0 0 16px}
+  .divider{height:1px;background:var(--line);margin:20px 0}
+
+  .callout{border:1px solid var(--line);border-left:5px solid var(--brand-2);border-radius:12px;padding:15px 17px;background:var(--surface-2);margin:16px 0}
+  .callout.danger{border-left-color:var(--fail);background:linear-gradient(180deg,var(--fail-bg),#fff)}
+  .callout.warn{border-left-color:var(--pending);background:linear-gradient(180deg,var(--pending-bg),#fff)}
+  .callout.good{border-left-color:var(--ok);background:linear-gradient(180deg,var(--ok-bg),#fff)}
+  .callout strong{display:block;margin-bottom:4px;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase}
+  .callout p{margin:4px 0;color:#2d3d4a}
+
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  .mini{border:1px solid var(--line);border-radius:12px;padding:14px 15px;background:var(--surface-2)}
+  .mini h4{margin:0 0 5px;font-size:.92rem}
+  .mini p{margin:0;color:var(--muted);font-size:.86rem}
+
+  ul.clean{margin:8px 0 0;padding:0;list-style:none}
+  ul.clean li{position:relative;padding:7px 0 7px 25px;color:#2d3d4a;border-bottom:1px solid #edf2f6}
+  ul.clean li:last-child{border-bottom:0}
+  ul.clean li::before{content:"";position:absolute;left:3px;top:.78em;width:8px;height:8px;border-radius:2px;background:var(--brand-2)}
+  ul.clean li b{color:var(--ink)}
+  .tag{display:inline-block;margin:0 3px 2px 0;padding:1px 7px;border-radius:6px;background:var(--brand-soft);color:var(--brand);font-size:.76rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .muted{color:var(--muted)}
+  .owner{color:var(--fail);font-weight:800}
+
+  .legend{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0 0}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:.74rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;border:1px solid transparent;white-space:nowrap}
+  .pill.ok{color:var(--ok);background:var(--ok-bg);border-color:#bfe5cf}
+  .pill.fail{color:var(--fail);background:var(--fail-bg);border-color:#f3c5c0}
+  .pill.pend{color:var(--pending);background:var(--pending-bg);border-color:#ecd9a3}
+  .pill.auto{color:var(--auto);background:var(--auto-bg);border-color:#c7d5ff}
+  .pill.critical{color:var(--crit);background:var(--crit-bg);border-color:#e8b4b4}
+  .pill.high{color:var(--high);background:var(--high-bg);border-color:#f0c9a7}
+  .pill.medium{color:var(--med);background:var(--med-bg);border-color:#e8d98e}
+  .pill.low{color:var(--low);background:var(--low-bg);border-color:#d5d9de}
+  .pill.dev{color:var(--brand);background:var(--brand-soft);border-color:#bcd9df}
+
+  /* Developer notes were added after the round-2 test run. They are not part of the QA record: they
+     state what changed in the code, so a reader can tell a live defect from a stale finding. */
+  .devnote{margin-top:10px;padding:11px 13px;border:1px solid #cfe0e5;border-left:4px solid var(--brand-2);border-radius:10px;background:#f4fafb;font-size:.83rem;color:#2d3d4a}
+  .devnote p{margin:6px 0 0;font-size:.83rem}
+  .devnote p:first-of-type{margin-top:8px}
+  .devnote code{background:#e6f1f3;border-color:#cfe0e5}
+
+  .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-top:14px}
+  table.results{width:100%;border-collapse:collapse;min-width:880px;font-size:.88rem}
+  table.results th{position:sticky;top:0;z-index:1;background:#f7fafc;color:#334654;text-align:left;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;padding:11px 13px;border-bottom:1px solid var(--line)}
+  table.results td{padding:11px 13px;border-bottom:1px solid #edf2f6;vertical-align:top}
+  table.results tr:last-child td{border-bottom:0}
+  table.results tbody tr:hover{background:#fbfdfe}
+  .code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.8rem;font-weight:700;color:var(--brand);white-space:nowrap}
+  .test-name{display:block;font-weight:650;color:var(--ink)}
+  .expected{display:block;margin-top:2px;color:var(--muted);font-size:.79rem;line-height:1.4}
+  .comment{color:#2d3d4a}
+  .comment p{margin:0 0 6px}
+  .comment p:last-child{margin-bottom:0}
+  .comment .note{color:var(--muted);font-size:.82rem}
+
+  tr.sev-critical{background:linear-gradient(90deg,var(--crit-bg),#fff 55%)}
+  tr.sev-high{background:linear-gradient(90deg,var(--high-bg),#fff 55%)}
+  tr.sev-medium{background:linear-gradient(90deg,var(--med-bg),#fff 55%)}
+  tr.sev-low{background:linear-gradient(90deg,var(--low-bg),#fff 55%)}
+  tr.sev-critical:hover,tr.sev-high:hover,tr.sev-medium:hover,tr.sev-low:hover{background:#fbfdfe}
+
+  .priority{display:grid;grid-template-columns:64px 1fr;gap:13px;align-items:start;padding:13px 0;border-bottom:1px solid #edf2f6}
+  .priority:last-child{border-bottom:0}
+  .priority .rank{display:grid;place-items:center;width:52px;height:38px;border-radius:10px;background:var(--brand);color:#fff;font-weight:850;font-size:.86rem;letter-spacing:.04em}
+  .priority h4{margin:0 0 3px;font-size:.94rem}
+  .priority p{margin:0;color:var(--muted);font-size:.86rem}
+
+  footer{padding:0 0 46px;color:var(--muted);font-size:.82rem}
+  footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:18px}
+
+  @media (max-width:960px){
+    .summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .grid-2,.grid-3{grid-template-columns:1fr}
+  }
+  @media (max-width:640px){
+    .wrap{padding:0 16px}
+    .hero{padding:40px 0 30px}
+    .summary{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:-46px}
+    .panel{padding:20px 18px}
+    .priority{grid-template-columns:52px 1fr}
+  }
+  @media print{
+    body{background:#fff;font-size:10.5pt}
+    .hero{background:#0e4c5c !important;color:#fff !important;padding:24px 0}
+    .hero::after{display:none}
+    main.wrap{padding-top:16px}
+    .summary{margin:14px 0}
+    .panel{box-shadow:none;break-inside:avoid;page-break-inside:avoid;padding:16px}
+    .table-wrap{overflow:visible;border-color:#bbb}
+    table.results{min-width:0;font-size:8.5pt}
+    table.results th{position:static}
+    thead{display:table-header-group}
+    tr{break-inside:avoid;page-break-inside:avoid}
+    .toc{display:none}
+    a{color:#0e4c5c}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="eyebrow">Handover &middot; QA Round 2</span>
+    <h1>Data Manager &mdash; MFA Testing Round 2</h1>
+    <p class="lede">Round-2 MFA results for Data Manager on <b>qpylon/dev</b>, branch <b>epic/mfa</b>. Of 110 checks, 78 passed, 18 failed, 13 are pending, and 1 is covered by automated tests; the failures start immediately below.</p>
+    <div class="meta">
+      <span>Environment <b>qpylon/dev</b></span>
+      <span>Branch <b>epic/mfa</b></span>
+      <span>Round <b>2</b></span>
+      <span>Recorded <b>1 December 2026</b></span>
+    </div>
+    <nav class="toc">
+      <a href="#ownership">Ownership</a>
+      <a href="#failures">Failures by severity</a>
+      <a href="#suggestions">Suggestions</a>
+      <a href="#changes">What changed</a>
+      <a href="#notes">Round notes</a>
+      <a href="#pending">Pending</a>
+      <a href="#full">Full results</a>
+      <a href="#next">Next steps</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="summary" aria-label="Result summary">
+    <div class="stat"><span class="label">Checks</span><span class="value">110</span><span class="note">including sub-cases</span></div>
+    <div class="stat pass"><span class="label">Success</span><span class="value">78</span><span class="note">expected behaviour met</span></div>
+    <div class="stat fail"><span class="label">Failure</span><span class="value">18</span><span class="note">see severity table</span></div>
+    <div class="stat pend"><span class="label">Pending</span><span class="value">13</span><span class="note">not executed / blocked</span></div>
+    <div class="stat auto"><span class="label">Automated</span><span class="value">1</span><span class="note">covered by tests</span></div>
+  </section>
+
+  <div class="callout danger" id="ownership">
+    <strong>Ownership must be assigned</strong>
+    <p><b>Account recovery and administrative re-enrolment currently have no named owner.</b> MFA-46, MFA-47 and MFA-54 are pending not because they are hard to test, but because the process is undefined. Decide who owns recovery, who may grant re-enrolment, and whether administrators ever get an exemption. This is a release-readiness item, not just a test gap.</p>
+  </div>
+
+  <section class="panel" id="failures">
+    <h2><span class="num">1.</span>Failures, gravest first</h2>
+    <p class="sub">18 failures. Severity reflects user impact and security exposure, not the size of the code change. The same rows appear in test order in section 6.</p>
+
+    <div class="legend" aria-label="Severity legend">
+      <span class="pill critical">Critical</span>
+      <span class="pill high">High</span>
+      <span class="pill medium">Medium</span>
+      <span class="pill low">Low</span>
+    </div>
+
+    <div class="table-wrap">
+      <table class="results">
+        <thead>
+          <tr><th>Test code</th><th>Test</th><th>Status</th><th>Comments</th></tr>
+        </thead>
+        <tbody>
+          <tr class="sev-critical">
+            <td class="code">MFA-25</td>
+            <td class="test-cell"><span class="test-name">Cancel the MFA challenge / choose a different account</span><span class="expected">Expected: the user remains unauthenticated and the next account cannot inherit the previous challenge.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill critical">Critical</span> Still reproduces after the round-1 fix. Account A is challenged, “Use a different account” is chosen, account B signs in, A’s challenge appears, and A’s TOTP logs the visitor in as A: wrong email, wrong password, still authenticated. The non-MFA account is locked out, and the state survives a refresh.</p>
+              <p><b>Why it matters:</b> identity substitution. <b>Next:</b> confirm the instance is on <code>70a6899b</code> or later. If it is, trace the bypass outside <code>MfaLoginSuccessHandler</code> &mdash; check the enforcement filter and <code>MfaSessionState</code> / pending-login lifecycle.</p>
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-01 &middot; fixed after this run</span>
+                <p><b>This finding was accurate, and the fix it names was inert rather than absent.</b> The round-1 change added the stale-state clearing to <code>MfaLoginSuccessHandler</code>, but that handler was registered with <code>http.formLogin(&hellip;.successHandler(&hellip;))</code>. Spring runs configurer <code>init()</code> methods during <code>build()</code>, and <code>VaadinSecurityConfigurer.init()</code> overwrites the form-login success handler with its own, so the application's handler never ran in production. Nothing cleared the stale pending login, and nothing wrote the session marker on the allow path &mdash; the enforcement filter was the only second-factor control actually in the chain.</p>
+                <p><b>Two changes.</b> The handler is now installed by a configurer appended after the framework's (<code>SecurityConfiguration.configureLoginChain</code>), so its assignment reaches <code>UsernamePasswordAuthenticationFilter</code>. Independently, <code>MfaChallengeEnforcementFilter</code> now discards a pending login that names a <em>different</em> account instead of acting on it, so the substitution cannot return if a future configurer replaces the handler again.</p>
+                <p><b>Why every test passed while the control was dead.</b> The handler's own specs call <code>onAuthenticationSuccess</code> directly and never asked whether the application hands that handler to the filter. <code>MfaSuccessHandlerWiringSpec</code> now builds a real <code>HttpSecurity</code> and asserts the password filter holds <em>this</em> handler; <code>MfaAccountSwitchEnforcementSpec</code> reproduces the A&rarr;B sequence at the request boundary. Both fail on the pre-fix code.</p>
+                <p><b>Status:</b> awaiting re-test on a build containing the change. The recorded failure stands until then.</p>
+              </div>
+            </td>
+          </tr>
+
+          <tr class="sev-high">
+            <td class="code">MFA-13</td>
+            <td class="test-cell"><span class="test-name">Expired TOTP outside the permitted tolerance</span><span class="expected">Expected: an expired code is denied.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill high">High</span> A code that had expired about 20 seconds earlier was still accepted. The current tolerance is &plusmn;1 step, so with a 30-second period a code can remain acceptable for up to about 90 seconds.</p>
+              <p><b>Next:</b> decide whether &plusmn;1 is the intended deployment tolerance, document it, and consider making it configurable. This is a security-window decision, not only a UX one.</p>
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-01 &middot; intended behaviour, not a defect</span>
+                <p><b>The observation is right and the conclusion was not.</b> The 90-second window is the deliberate accepted-code lifetime of the second factor, not an over-wide tolerance. Three consecutive 30-second steps are accepted (<code>Totp.ALLOWED_STEP_SKEW = 1</code>), which is what makes a phone whose clock is 20 seconds out work at all; without it such a device fails permanently and looks like a lost phone. &plusmn;1 step is the RFC-typical value and the code documents why it is not widened further.</p>
+                <p><b>What closes the replay gap.</b> The window does <em>not</em> mean a code can be used repeatedly: <code>user_second_factor.lastAcceptedStep</code> records the highest RFC&nbsp;6238 step a factor has ever accepted, and anything not strictly newer is refused. That is the strict replay protection the round-1 run recorded as fixed. So a code lives up to 90 seconds <em>once</em>, which is the intended shape: tolerating clock drift, never tolerating reuse.</p>
+                <p><b>Already documented.</b> The 90-second lifetime is stated in two places the test plan can be pointed at: the class documentation of <code>Totp</code> and <code>SecondFactor.lastAcceptedStep</code>, and the operator-facing note in <code>docs/migrations/NEXT.md</code> under &ldquo;Replay protection&rdquo;. The one item worth keeping from the original action is configurability: it is a fixed constant, and making it a property is a real option if a deployment ever needs it &mdash; though RFC-typical is a defensible default and widening it would extend the relay window.</p>
+                <p><b>Status:</b> not a defect. The expectation in the test sheet (&ldquo;an expired code is denied&rdquo;) should be restated as &ldquo;a code outside the &plusmn;1-step window is denied&rdquo;, so round 3 tests against the stated policy instead of against the tester's assumption.</p>
+              </div>
+            </td>
+          </tr>
+
+          <tr class="sev-high">
+            <td class="code">MFA-41B</td>
+            <td class="test-cell"><span class="test-name">Consuming the last recovery code</span><span class="expected">Expected: a warning that all recovery codes are now consumed.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill high">High</span> Still failing after the fix: the last valid recovery code is consumed and the user is not told that the break-glass path is now empty.</p>
+              <p><b>Likely cause:</b> the challenge writes the remaining count to the servlet <code>HttpSession</code>, while <code>MfaEnrolmentPrompt</code> reads the attribute from the Vaadin session. The banner therefore never sees the count.</p>
+              <p><b>Next:</b> use one session store on both sides, or pass the count through the session-completion path.</p>
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-01 &middot; fixed after this run</span>
+                <p><b>The diagnosis was correct.</b> <code>SecondFactorView</code> wrote the count into the servlet <code>HttpSession</code>; <code>MfaEnrolmentPrompt</code> read it from the Vaadin session. Those are unrelated maps &mdash; <code>VaadinSession</code> keeps its own <code>Attributes</code> and never consults the servlet session &mdash; so the write was invisible to the read and the banner never appeared. The suggestion &ldquo;use one session store on both sides&rdquo; is what was implemented.</p>
+                <p><b>Not by being careful, but by removing the choice.</b> The count now travels through <code>RecoveryCodeCountNotice</code>, which owns the session key and the store. Its <code>remember(int)</code> takes <em>no session argument</em>, so there is no longer a store a caller could get wrong &mdash; the defect is unexpressible rather than merely repaired. The original shared public key was deleted for the same reason: a public key invited the two sides to disagree.</p>
+                <p><b>Why the earlier spec did not catch it.</b> The round-1 test asserted that a constant was non-null and contained the substring <code>recovery-codes-left</code> &mdash; a value compared with itself. It was green for a whole round while the feature did not work. It now asserts the handover exists on both sides, and <code>RecoveryCodeCountNoticeSpec</code> pins that only one object owns the store. Reverting to the servlet-session write fails three of those cases.</p>
+                <p><b>Status:</b> awaiting re-test on a build containing the change.</p>
+              </div>
+            </td>
+          </tr>
+
+          <tr class="sev-high">
+            <td class="code">MFA-62</td>
+            <td class="test-cell"><span class="test-name">Dismiss the mandatory enrolment screen</span><span class="expected">Expected: the enrolment interstitial cannot be dismissed under REQUIRED.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill high">High</span> Users are not forced into enrolment now. The REQUIRED banner no longer offers “Not now”, but it is still a banner: the user can ignore it and keep using the application until the grace deadline.</p>
+              <p><b>Suggestion:</b> redirect first-time REQUIRED users straight to the setup flow, as the tester proposes. At minimum decide whether the grace period is meant to be ignorable from the shell.</p>
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-02 &middot; policy decided, change after this run</span>
+                <p><b>The report was right, and the cause was a default rather than a missing screen.</b> A required enrolment interstitial already existed and was already non-dismissible &mdash; it verifies a code, shows the recovery codes, and creates the session only when the user confirms they have saved them. What was wrong was <em>who was sent there</em>. The policy held an optional <code>grace-cutoff</code>; unset, it meant &ldquo;every account is owed a window&rdquo;, so a registration made a minute ago was handed a 48-hour countdown it could ignore. The interstitial was reachable only if an operator remembered a property that nothing required.</p>
+                <p><b>Policy now decided by the product owner:</b> in REQUIRED mode an account that registers while the posture is already in force must enrol and save its recovery codes, and gets no window at all. Accounts that existed before the flip keep the window &mdash; that is the population the window exists for, and denying them would be a total lockout at deploy time.</p>
+                <p><b>Fixed by removing the choice.</b> <code>MfaPolicy</code> now refuses to start when <code>mode=REQUIRED</code> and <code>grace-cutoff</code> is unset, the same fail-fast stance it already took on a misspelt mode or a zero-length window. The property is the only thing separating &ldquo;was already here&rdquo; from &ldquo;signed up under the rule&rdquo;, so the rollout has to name the instant enforcement began. Unset stays legal under OFF and OPTIONAL, where no window is ever granted.</p>
+                <p><b>Not fixed by making the banner louder.</b> The gate's own logic was already correct &mdash; <code>MfaGate</code> returns <code>EnrolmentDue</code> for an ineligible account and there were passing specs for it. The defect was that nothing ever reached that branch in a shipped deployment. <code>UserGraceEligibilitySpec</code> and <code>MfaStartupConfigurationSpec</code> now pin it from the account record down, and one case drives the whole chain through the enforcement filter with the real adapter rather than a stub.</p>
+                <p><b>Residue, stated plainly.</b> Eligibility is decided from <code>users.registrationDate</code>, because there is no <code>activatedAt</code> column. A user who registers shortly before the flip and confirms their e-mail shortly after therefore keeps one window. That errs forgiving on purpose; closing it would mean a new column on a pre-existing table.</p>
+                <p><b>Status:</b> awaiting re-test on a build containing the change. Reverting the startup requirement fails four cases; moving the shipped cut-off into the future fails the end-to-end one.</p>
+              </div>
+            </td>
+          </tr>
+
+          <tr class="sev-high">
+            <td class="code">MFA-64B</td>
+            <td class="test-cell"><span class="test-name">Message after grace expiration</span><span class="expected">Expected: a clear message explains the lockout and how to regain access.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill high">High</span> The lockout is correct, but no visible message appears even though the URL contains <code>graceExpired</code>. The user is simply denied without an explanation or a next step.</p>
+              <p><b>Likely cause:</b> the grace-expired branch redirects with <code>?graceExpired</code> but does not store a pending login. <code>SecondFactorView.beforeEnter</code> reroutes to <code>/login</code> when there is no pending login, so <code>showGraceExpired()</code> is never reached.</p>
+              <p><b>Next:</b> make the message state reachable without a pending login, or carry the identity needed to render it.</p>
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-01 &middot; fixed after this run</span>
+                <p><b>The diagnosis was exactly right, down to the mechanism.</b> <code>beforeEnter</code> asked for a pending login <em>first</em> and rerouted to <code>/login</code> when there was none, while the <code>GraceExpired</code> branches in <code>MfaLoginSuccessHandler</code> and <code>MfaChallengeEnforcementFilter</code> deliberately store no pending login &mdash; refusing the password established nothing. The guard was therefore always taken and <code>showGraceExpired()</code> was unreachable code. The account owner saw a correct password refused with no reason at all.</p>
+                <p><b>Fixed in the order, not by adding state.</b> The expired-window question is now settled before the pending-login guard, so the message renders without a pending login &mdash; the first of the two options this report offered. The page still reroutes when there is neither a pending login nor a <code>graceExpired</code> redirect, so it is not an entry point. A pending login is still read when one happens to exist, because the &ldquo;e-mail me a setup link&rdquo; button needs the address; when there is none, that button sends the user to the login page rather than offering nothing.</p>
+                <p><b>The query key is now shared.</b> Both producers and the reader use <code>SecondFactorView.GRACE_EXPIRED_PARAMETER</code> instead of each spelling <code>?graceExpired</code>. The message depends on that one string agreeing across three files, and a typo would have been silent: correct-looking redirect, blank page.</p>
+                <p><b>Status:</b> awaiting re-test on a build containing the change. <code>GraceExpiredMessageSpec</code> pins the order and the shared key; restoring the old order fails it.</p>
+              </div>
+            </td>
+          </tr>
+
+          <tr class="sev-high">
+            <td class="code">MFA-100</td>
+            <td class="test-cell"><span class="test-name">Enrolment stands without the recovery codes</span><span class="expected">Expected: an account is not left enrolled if the recovery-code sheet is never acknowledged.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill high">High</span> Reported during round 2 by the product owner. At registration, after confirming a code the recovery-code sheet appears; refreshing or navigating away at that point leaves the enrolment in place even though the codes were never seen.</p>
+              <p><b>Scope:</b> the account ends up protected by a factor whose break-glass codes nobody has. Nothing tells the user, and the codes cannot be shown again.</p>
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-02 &middot; awaiting re-test</span>
+                <p><b>Confirmed for the original write order, and worse than the report could see.</b> The factor and all ten code hashes were written before the sheet opened, so a refresh lost the sheet and nothing else. A second defect sat behind it: a pending login remains usable for five minutes and the page rendered unconditionally, so reloading re-offered the form and confirming again created a <em>second</em> authenticator on the same account.</p>
+                <p><b>Policy decided, then re-decided &mdash; recorded because both shapes shipped into this branch.</b> The first fix deferred both writes until the sheet was acknowledged, so a refresh left nothing behind. That was safe but made dismissing a sheet <em>destructive</em>, and the sheet cannot be made un-dismissable without trapping someone with no printer to hand. <b>The decision taken instead: confirming the second factor is the enrolment.</b> The sheet that follows is advisory &mdash; loud about the codes, not a gate. The deferral helpers were removed with it, and the write order is back to confirm-then-generate.</p>
+                <p><b>What now happens on a refresh or a navigate-away:</b> the enrolment stands and the user is signed in. That is the intended outcome, not an oversight. The cost is that an enrolled account may hold codes nobody has seen; the recovery route is regeneration from the settings page, which requires being signed in &mdash; and that is exactly what the sheet no longer blocks.</p>
+                <p><b>The sheet was made urgent instead of mandatory:</b> an &ldquo;Only shown once&rdquo; marker, and the copy action promoted. The consequence is unchanged and still stated in the red box. One sentence was removed on review &mdash; &ldquo;There is no e-mail link that skips the second step&rdquo; &mdash; because it named a mechanism the reader was not considering, and the in-person requirement already closes that door.</p>
+                <p><b>The duplicate-factor defect is fixed, and that fix is kept.</b> <code>beforeEnter</code> completes the login for an account that already has an active factor instead of re-offering the form. That guard was never part of the deferral and is what stops a reload creating a second authenticator.</p>
+                <p><b>Correction to an earlier version of this note.</b> It claimed the account is activated by a new <code>activateAfterSecondFactorEnrolment</code> method. That was wrong twice: the account is already active by the time this page is reachable, because the confirm link activates it, and the method was consequently dead code. It has been removed, together with the unused dependency.</p>
+                <p><b>Status:</b> awaiting re-test on a build containing the change. <b>The reviewer should test the opposite of what the first note asked for:</b> confirm a code, then refresh or navigate away at the sheet, and check the account <em>is</em> enrolled and <em>is</em> signed in, and that logging in again does <em>not</em> offer enrolment a second time. Disabling the already-enrolled guard fails a case in <code>EnrolmentPageRefusesSecondFactorSpec</code>.</p>
+              </div>
+            </td>
+          </tr>
+
+          <tr class="sev-high">
+            <td class="code">MFA-98</td>
+            <td class="test-cell"><span class="test-name">Enrolment banner survives enrolment</span><span class="expected">Expected: once a factor is active, the mandatory-enrolment banner is gone on the next page.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill high">High</span> Reported during round 2 by the product owner. After enrolling a factor, the data manager still renders the enrolment banner. It clears only when the page is reloaded by hand, which makes the application look like it did not accept the enrolment.</p>
+              <p><b>Scope:</b> user-facing, and a drop in UX rather than a security issue &mdash; the account is protected the moment the factor exists; only the prompt is stale.</p>
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-02 &middot; awaiting re-test</span>
+                <p><b>The banner re-decided once per browser session, not once per navigation.</b> Both facts the prompt rests on &mdash; the posture, and whether the account has an active factor &mdash; can change while a session runs, but the decision lived in <code>onAttach</code> and nowhere else. Attach fires once per UI, and the banner is mounted in the shell that persists across routes, so enrolling a factor could never cause a re-decision. A reload replaced the UI, re-attached the component and re-ran the decision: exactly the &ldquo;refresh fixes it&rdquo; the report describes. The class documentation claimed &ldquo;one query per navigation&rdquo;; the code did one query per session.</p>
+                <p><b>Fixed by listening to navigation.</b> The banner now implements <code>AfterNavigationListener</code>, subscribes on attach, and releases the subscription on detach so a destroyed UI is never written to. Both entry points call the same private decision method, so they cannot drift. Nothing is cached and no event is published, which keeps the existing rule that the factor count is read from the database rather than remembered.</p>
+                <p><b>One wart this created, closed in the same change.</b> Re-deciding on every navigation made the banner reachable <em>on the enrolment page itself</em>, where it would ask the user to set up the factor they were in the middle of setting up. Suppression now covers the whole <code>settings/two-factor</code> area by prefix, not just the one route it named before.</p>
+                <p><b>Test note worth reading.</b> The first version of the spec asserted that <code>refresh()</code> appeared twice in the file, and it stayed green when the call was removed from <code>afterNavigation</code> &mdash; the count was satisfied by the attach path. The mutation check caught it; the assertion now isolates the method body. A spec that survives the mutation it exists to catch is worse than no spec, because it reports success.</p>
+                <p><b>What could not be verified here.</b> This module has no <code>@SpringBootTest</code> &mdash; a full context needs MariaDB, Artemis, SMTP, an OpenBIS instance and the vault &mdash; so the banner was never rendered during this change. The behaviour is pinned at the contract level (subscription, release, single decision point, route suppression), and a re-test in a running deployment is what confirms the visual result.</p>
+                <p><b>Status:</b> awaiting re-test on a build containing the change. Disabling the navigation call, or dropping the detach release, each fails a case in <code>EnrolmentPromptRefreshSpec</code>.</p>
+              </div>
+            </td>
+          </tr>
+
+          <tr class="sev-high">
+            <td class="code">MFA-83</td>
+            <td class="test-cell"><span class="test-name">Sample and experimental metadata</span><span class="expected">Expected: invalid samples are rejected; valid samples appear after registration.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill high">High</span> Registering an invalid sample shows “samples were registered successfully”, but nothing is stored. Valid samples do not appear until the page is refreshed; the first render is an empty table.</p>
+              <p><b>Scope:</b> pre-existing sample-registration behaviour, not an MFA regression. It appears here because the regression block includes metadata functionality. Assign to the samples/metadata owner; it is still the most damaging functional finding in the document.</p>
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-01 &middot; out of scope for the MFA epic</span>
+                <p><b>Request to the reviewer: please file a separate issue for this one.</b> It is a real defect and it is worth fixing, but it is not caused by &#8212; and cannot be fixed by &#8212; the second-factor work, so it does not belong in this epic's release gate. The two symptoms to capture in the ticket:</p>
+                <p>1. <b>An invalid sample reports success.</b> Pressing register on an invalid sample shows &ldquo;samples were registered successfully&rdquo; while nothing is stored. A success message for a write that did not happen is worse than an error, because the user moves on believing the data exists.<br>
+                2. <b>A successful registration is invisible until refresh.</b> The first render of the table is empty and valid samples only appear after reloading, so even the correct path looks broken.</p>
+                <p>Both are in sample registration and its table refresh, and neither touches authentication. Suggested ticket: attach this row and the round-2 screenshot, name the samples/metadata owner, and treat symptom 1 as the higher severity of the two &#8212; silent data loss reported as success.</p>
+                <p><b>Status:</b> acknowledged, not fixed here. Left as a recorded failure so it stays visible rather than being quietly dropped from the pass count.</p>
+              </div>
+            </td>
+          </tr>
+
+          <tr class="sev-high">
+            <td class="code">MFA-96</td>
+            <td class="test-cell"><span class="test-name">Factor use, recovery and administrative audit events</span><span class="expected">Expected: required authentication and recovery events are recorded.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill high">High</span> No durable audit events are recorded for factor use, recovery, or administrative actions. Application logs exist, but there is no queryable audit trail that satisfies AUTH-R-04.</p>
+              <p><b>Next:</b> agree the required event set and storage before sign-off. Do not treat log lines as the audit trail unless that decision is explicitly documented.</p>
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-02 &middot; awaiting re-test</span>
+                <p><b>Confirmed: log lines are not an audit trail, and they are not being treated as one.</b> A log line cannot answer &ldquo;who enrolled a factor on this account, and when&rdquo; months later: it is not queryable by account, it is rotated away, and it says nothing about refusals. A table can answer all three.</p>
+                <p><b>Storage:</b> a new append-only table, <code>mfa_audit_event</code>, with six recorded events &mdash; <code>factor_enrolled</code>, <code>factor_removed</code>, <code>factor_used</code>, <code>recovery_codes_generated</code>, <code>recovery_code_redeemed</code>, <code>reenrolment_link_issued</code> &mdash; plus an explicit <code>succeeded</code>/<code>rejected</code> outcome.</p>
+                <p><b>Refusals are recorded, not only successes.</b> A burst of rejections is the signal worth having, and a trail that shows only successful attempts cannot show one. That is the difference between an audit trail and a change log.</p>
+                <p><b>No foreign key to <code>users</code>, deliberately.</b> Evidence has to outlive the account it describes, and <code>ON DELETE CASCADE</code> would let a user deletion erase the record of what was done. <code>userId</code> is the identifier as it stood at the time. For the same reason the table is append-only in the repository: there is an <code>append</code> and no update or delete.</p>
+                <p><b>Recording never fails the caller.</b> <code>MfaAuditTrail</code> catches every runtime exception in exactly one place and logs an explicit audit-gap message, so a broken audit table degrades to &ldquo;no record&rdquo; rather than &ldquo;cannot sign in&rdquo;. A security control that turns into a lockout when its own storage wobbles is a worse failure than the gap it was recording.</p>
+                <p><b>No secret is ever written.</b> A factor id and an event type identify the action; the trail is read by administrators, and it holds nothing that could be replayed. The recovery-code events record the count, never the codes.</p>
+                <p><b>Two things are stated rather than solved, and should be read before sign-off:</b></p>
+                <p>1. <b>Retention is still an operator decision, and it is required before the first row is written.</b> An audit table with no stated retention becomes either unbounded growth or an accidental deletion of evidence, and neither is discoverable later. It is listed as an open item in the migration's promotion checklist and in its operator notes.<br>
+                2. <b>The <code>actorId</code> column is currently vacuous.</b> It exists for a future administrative re-enrolment path, where the actor and the account differ. Today every writer passes the account's own id, so the column carries no information. That is documented honestly in the schema rather than left to look like a working feature.</p>
+                <p><b>Where it ships:</b> the DDL is in <code>sql/migrations/drafts/mfa-audit-event.sql</code> and is also in <code>sql/complete-schema.sql</code>, because <code>ddl-auto</code> is <code>none</code> and that file is the only path a fresh install has. It stays in <code>drafts/</code> with the still-unpromoted second-factor migration, and it is <b>not approved for production until the AGENTS.md &sect;12 sign-off is recorded</b>.</p>
+                <p><b>Tests:</b> <code>MfaAuditTrailSpec</code> (the trail, including that a failure is swallowed and reported), <code>MfaAuditWiringSpec</code> (all eight call sites across five services are wired), and <code>MfaPersistenceSpec</code>, extended to 16 cases against the real draft schema &mdash; proving rows land, refusals are stored, and no secret reaches a column.</p>
+                <p><b>Status:</b> awaiting re-test on a build containing the change. Confirm in the database that a login with a factor writes a <code>factor_used</code> row, and that a wrong code writes a <code>rejected</code> row.</p>
+              </div>
+            </td>
+          </tr>
+
+          <tr class="sev-medium">
+            <td class="code">MFA-20</td>
+            <td class="test-cell"><span class="test-name">Submit the same valid TOTP twice</span><span class="expected">Expected: no unintended replay or duplicate authentication.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill medium">Medium</span> Replay is now rejected: a code that has already been accepted no longer authenticates again. The failure is the UX consequence &mdash; a code that is still inside its validity window is refused, so password-vault users may be confused or have to wait for the next code.</p>
+              <p><b>Decision:</b> keep the strict replay protection (recommended) and improve the explanation, or relax it. Note that saying “already used” vs “wrong code” may weaken the uniform failure message (AUTH-NFR-03).</p>
+            </td>
+          </tr>
+
+          <tr class="sev-medium">
+            <td class="code">MFA-42B</td>
+            <td class="test-cell"><span class="test-name">Incorrect recovery code &mdash; user feedback</span><span class="expected">Expected: a message tells the user the recovery code is invalid.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill medium">Medium</span> No message is shown; the code simply disappears from the field. The user cannot tell whether the code was wrong, already used, or the page failed.</p>
+              <p><b>Likely cause:</b> the error span is added only to the TOTP <code>codeSection</code>. In recovery mode that section is hidden, and the recovery section has no error element.</p>
+            </td>
+          </tr>
+
+          <tr class="sev-medium">
+            <td class="code">MFA-43B</td>
+            <td class="test-cell"><span class="test-name">Reuse a consumed recovery code &mdash; user feedback</span><span class="expected">Expected: a message says the code is already used or at least invalid.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill medium">Medium</span> Same symptom as 42B: no message, the field clears. The rejection itself works; only the feedback is missing.</p>
+              <p><b>Next:</b> fix together with 42B/45B by putting the alert inside the active recovery step, not only the TOTP step.</p>
+            </td>
+          </tr>
+
+          <tr class="sev-medium">
+            <td class="code">MFA-45B</td>
+            <td class="test-cell"><span class="test-name">Code from an old recovery set &mdash; user feedback</span><span class="expected">Expected: a message says the code is already used or at least invalid.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill medium">Medium</span> Same symptom as 42B and 43B: no message, the field clears. The old-set code is correctly rejected; the user is not told why.</p>
+              <p><b>Next:</b> one recovery-error component shared by all three cases, with the same uniform sentence.</p>
+            </td>
+          </tr>
+
+          <tr class="sev-medium">
+            <td class="code">MFA-66</td>
+            <td class="test-cell"><span class="test-name">Configured grace-period duration</span><span class="expected">Expected: the deadline matches the deployment configuration.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill medium">Medium</span> Changing the grace period (increase or decrease) does not affect users who already have a deadline. This is consistent with the ADR but means an operational correction does not reach existing accounts.</p>
+              <p><b>Code note:</b> <code>MfaLoginGuard</code> grants with <code>startIfAbsent</code>, so the stored deadline wins. <b>Decision:</b> recompute open windows on config change, or document the limitation and the operational workaround.</p>
+            </td>
+          </tr>
+
+          <tr class="sev-medium">
+            <td class="code">MFA-66B</td>
+            <td class="test-cell"><span class="test-name">Disable and re-enable MFA</span><span class="expected">Expected: unenrolled users receive a new grace period after re-enabling.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill medium">Medium</span> The original deadline is retained across OFF &rarr; ON. A user whose window expired while MFA was off is locked out immediately when it is re-enabled, even though they were using the account normally in between.</p>
+              <p><b>Decision:</b> grant a fresh window on re-enable, or keep the ADR behaviour and warn operators. This is a policy call, not a code defect.</p>
+            </td>
+          </tr>
+
+          <tr class="sev-medium">
+            <td class="code">MFA-94</td>
+            <td class="test-cell"><span class="test-name">Feedback after successful and unsuccessful actions</span><span class="expected">Expected: messages are clear and consistent.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill medium">Medium</span> The REQUIRED banner is too weak: it says the requirement starts, but not that the user may be locked out. “On this installation” means nothing to a normal user. The banner does not disappear after 2FA is set up in either mode. The rename helper “Shown in this list” is confusing. Recovery-code feedback is covered separately in 42B/43B/45B.</p>
+              <p><b>Next:</b> copy pass plus a visibility check on <code>MfaEnrolmentPrompt</code> after the enrolment route returns; the prompt is UI-scoped and may need an explicit refresh rather than waiting for the next attach.</p>
+            </td>
+          </tr>
+
+          <tr class="sev-medium">
+            <td class="code">MFA-07C</td>
+            <td class="test-cell"><span class="test-name">Add another authenticator immediately in the same session</span><span class="expected">Expected: the setup page is empty and fresh.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill medium">Medium</span> After adding one authenticator, going straight to add another leaves the previous “Code from the app” value in the field without a refresh.</p>
+              <p><b>Likely cause:</b> <code>TwoFactorEnrolmentMain</code> is UI-scoped and its <code>code</code> field is a persistent instance field; <code>render()</code> rebuilds the layout but does not clear that field.</p>
+              <p><b>Next:</b> clear code, error and invalid state on every entry; add a spec for the second-enrolment-in-one-session path.</p>
+            </td>
+          </tr>
+
+          <tr class="sev-low">
+            <td class="code">MFA-08</td>
+            <td class="test-cell"><span class="test-name">Remove an existing authenticator in OPTIONAL mode</span><span class="expected">Expected: removal respects the active MFA policy.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill low">Low</span> The “contacting an administrator” warning still appears in OPTIONAL mode, and still appears after the fix.</p>
+              <p><b>Likely cause:</b> the non-last-factor removal dialog still carries the administrator sentence. Under OPTIONAL that consequence is wrong: removing one of several factors does not require admin re-enrolment.</p>
+              <p><b>Next:</b> show an administrator/recovery consequence only when policy is REQUIRED or the action actually ends enrolment.</p>
+            </td>
+          </tr>
+
+          <tr class="sev-low">
+            <td class="code">MFA-07B</td>
+            <td class="test-cell"><span class="test-name">Add an authenticator &mdash; duplicate label</span><span class="expected">Expected: no discrepancy in the result.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill low">Low</span> Sometimes “Authenticator app” appears underneath an authenticator. It looks random: about 1 in 5 attempts, and not tied to QR vs manual setup. A screenshot is in the source sheet.</p>
+              <p><b>Next:</b> capture the exact factor name and casing. The card suppresses the type label when type equals display name, so this is likely a name/type or rendering edge case rather than a data problem.</p>
+            </td>
+          </tr>
+
+          <tr class="sev-low">
+            <td class="code">MFA-67B</td>
+            <td class="test-cell"><span class="test-name">Reminder emails are dynamic to the grace period</span><span class="expected">Expected: reminder wording reflects the actual time remaining.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment">
+              <p><span class="pill low">Low</span> The reminder body is stage-based, not derived from the actual remaining time: “There is about one day left” and “There are only a few hours left” can be sent when only minutes remain.</p>
+              <p><b>Next:</b> render the exact deadline or the real remaining duration in the body. The flood itself is fixed (MFA-67).</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="panel" id="suggestions">
+    <h2><span class="num">2.</span>Suggestions and observations that are not necessarily failures</h2>
+    <p class="sub">These are worth keeping in the handover even though they are not all defects. Some are accepted behaviour, some are coverage gaps, and some are product decisions hidden inside a failing test.</p>
+
+    <div class="grid-2">
+      <div class="mini">
+        <h4>Product / policy decisions</h4>
+        <ul class="clean">
+          <li><b>MFA-20 &mdash; replay vs vault UX.</b> Rejecting a still-valid, already-used code is the security fix working. The cost is that a password-vault user may have to wait for the next code. Decide whether to keep this strictness and whether the refusal should say “this code was already used” without weakening the uniform failure message.</li>
+          <li><b>MFA-99 &mdash; the enrolment page described itself as a sign-in step (new, seen in a screenshot).</b> The card said &ldquo;type the code it shows to finish signing in&rdquo; one paragraph above &ldquo;there is no other way <i>in</i> yet&rdquo;. For the population this page now serves &mdash; brand-new registrants, the ones the grace window no longer covers &mdash; &ldquo;finish signing in&rdquo; is false: no session was ever held, the step is registration, and completing it is what makes the account usable. Reworded to &ldquo;complete your registration&rdquo;. <b>Action for the reviewer:</b> re-test the wording on a fresh registration in REQUIRED mode.</li>
+          <li><b>MFA-100 &mdash; an abandoned recovery-code sheet left the enrolment standing (new, reported live). DECIDED, and it stays that way on purpose.</b> Confirming the second factor <em>is</em> the enrolment; the recovery-code sheet that follows is advisory, not a gate. Navigating away from the sheet therefore leaves the account enrolled and signed in &mdash; the decision, not a regression. What changed is the sheet: it now carries an &ldquo;Only shown once&rdquo; marker and a promoted copy action, so the codes are harder to lose without the enrolment being blocked. A genuine defect in the same place <em>was</em> fixed: a reload re-offered the form and created a second factor, and an already-enrolled account now goes straight through. <b>Action for the reviewer:</b> register under REQUIRED, confirm a code, refresh at the sheet, and verify the account <em>is</em> enrolled, <em>is</em> signed in, and is not offered enrolment again.</li>
+          <li><b>MFA-98 &mdash; the enrolment banner outlived the enrolment (new, reported live).</b> Not in the QA sheet: the product owner found it while re-testing. The banner re-evaluated only on attach, and the shell persists across routes, so adding a factor left it on screen until a manual reload. It now re-decides on every completed navigation, and is suppressed across the whole setup area. <b>Action for the reviewer:</b> re-test that the banner disappears after enrolling a factor without a reload, and does not appear on the setup page itself.</li>
+          <li><b>MFA-62 &mdash; force enrolment? DECIDED, and the answer is stricter than the report asked for.</b> In REQUIRED mode an account registered while the posture is already in force must enrol and save its recovery codes before it is active; it is granted no grace window at all. Accounts registered before the flip keep theirs &mdash; that population is the reason the window exists, and denying them would lock out everyone at deploy time. Implemented by making <code>grace-cutoff</code> mandatory under REQUIRED, so the deployment refuses to start rather than silently handing new registrants 48 hours. <b>Action for the reviewer:</b> re-test MFA-62 on a build containing the change; the interstitial itself was already non-dismissible.</li>
+          <li><b>MFA-66 / 66B &mdash; grace reconfiguration.</b> Existing deadlines are retained when the configured duration changes or MFA is turned off and on. This is ADR-consistent but operationally surprising. Decide whether config changes should recompute open windows, and whether re-enabling MFA should grant a fresh window.</li>
+          <li><b>MFA-35 / 36 &mdash; session timeout.</b> No session code was touched by the fix set, so both checks are deferred and will be tested again in round 3.</li>
+          <li><b>MFA-46 / 47 / 54 &mdash; recovery ownership.</b> Who owns account recovery, and do administrators get any exemption? The tester notes admins can still use username/password and see the “MFA coming soon” banner.</li>
+          <li><b>MFA-85 to 88 &mdash; PAT policy.</b> Creation and revocation work, but the PAT was not exercised against a download server and the programmatic policy after MFA enrolment is still to be agreed.</li>
+        </ul>
+      </div>
+
+      <div class="mini">
+        <h4>Coverage gaps and environment notes</h4>
+        <ul class="clean">
+          <li><b>MFA-16 &mdash; ORCID login removal.</b> Tested as an account attribute, but not yet on an ORCID-linked account.</li>
+          <li><b>MFA-24 &mdash; multi-node deployment.</b> Closing the browser and reopening required the first factor again. Check session affinity / sticky sessions; this may be deployment, not application logic.</li>
+          <li><b>MFA-33 &mdash; Safari private tabs.</b> Multiple incognito tabs are treated as separate sessions. That is expected browser behaviour, but worth stating in the release notes.</li>
+          <li><b>MFA-64 &mdash; grace expiry does not end an existing session.</b> A user already signed in is not kicked when the grace deadline passes. Decide whether that is acceptable or whether the session should be re-evaluated.</li>
+          <li><b>MFA-71 / 97 &mdash; security review.</b> No stack traces or secrets were found, but the tester explicitly asks for a second pair of eyes. This is too important for a single reviewer.</li>
+          <li><b>MFA-82 &mdash; stray notification.</b> A notification appeared when creating experiment groups and moving to samples. Unrelated to MFA; capture separately with the screenshot.</li>
+          <li><b>MFA-91 &mdash; recovery codes cannot be re-displayed.</b> This is accepted by design: only hashes are stored. The current notice tells the user the sheet was lost; keep that notice if the behaviour stays.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="callout">
+      <strong>Copy suggestions from the tester (MFA-94)</strong>
+      <p><b>1.</b> The REQUIRED banner is too soft: “Two-factor authentication becomes required for your account on 1 Dec 2026, 13:27. After that, signing in needs a code from an app.” Add the consequence explicitly, e.g. “After that, you may be locked out until you set up an authenticator app.”</p>
+      <p><b>2.</b> “On this installation” means nothing to an end user. Replace it with “in this Data Manager” or “for your account”.</p>
+      <p><b>3.</b> The helper text “Shown in this list” under the rename field is more confusing than helpful; the description above it is enough.</p>
+      <p><b>4.</b> The notification banner does not disappear after setting up 2FA in either mode. Re-check the prompt visibility after the enrolment route returns.</p>
+    </div>
+  </section>
+  <section class="panel" id="changes">
+    <h2><span class="num">3.</span>What changed since round 1</h2>
+    <p class="sub">Round-1 findings that were re-tested in this round.</p>
+
+    <h3>Fixes that held</h3>
+    <ul class="clean">
+      <li><b>MFA-61 &mdash; grace deadline visibility.</b> The deadline now includes the time of day, not just the date. Verified as success.</li>
+      <li><b>MFA-67 &mdash; reminder flood.</b> The non-stop reminder emails are gone; reminders now follow the configured schedule.</li>
+      <li><b>MFA-68 &mdash; second-factor throttling.</b> Repeated failed attempts now hit the configured limit. Verified as success.</li>
+      <li><b>MFA-80 &mdash; deep-link return after login.</b> The previous observation is retained only for documentation; the behaviour is now marked success and the tester considers the current landing behaviour reasonable.</li>
+      <li><b>MFA-91 &mdash; recovery-code instructions.</b> Marked success in this round; the code sheet still cannot be re-displayed after a refresh, which is the accepted design, and the loss is now surfaced to the user.</li>
+      <li><b>MFA-93 &mdash; screen-size usability.</b> Marked success; the low-resolution cutoff from round 1 is retained only as history.</li>
+      <li><b>MFA-20 &mdash; replay protection.</b> The security fix works: a code that has already been accepted is rejected. The remaining issue is the UX trade-off for password-vault users, recorded as a failure in this round.</li>
+      <li><b>MFA-74 / MFA-75 &mdash; registration and confirmation.</b> Both pass after the routing was fixed on the instance.</li>
+    </ul>
+
+    <h3>Still failing after the fix set</h3>
+    <ul class="clean">
+      <li><b>MFA-25</b> &mdash; identity substitution still reproduces. Highest priority in this document. <span class="pill dev">Fixed after this run</span> The handler was never wired in, which is why the round-1 fix did nothing; see the developer note in the failure table.</li>
+      <li><b>MFA-41B</b> &mdash; no warning when the last recovery code is consumed. <span class="pill dev">Fixed after this run</span> The tester's guess was right: the write and the read used two different session stores.</li>
+      <li><b>MFA-08</b> &mdash; the “contact an administrator” warning still appears in OPTIONAL mode.</li>
+    </ul>
+
+    <div class="callout warn">
+      <strong>New sub-cases added in round 2</strong>
+      <p>The tester added explicit feedback checks for recovery codes (<b>42B</b>, <b>43B</b>, <b>45B</b>), two checks for adding a second authenticator (<b>07B</b>, <b>07C</b>), and a dynamic-reminder check (<b>67B</b>). All six exposed real gaps and are included in the failure table.</p>
+    </div>
+  </section>
+  <section class="panel" id="notes">
+    <h2><span class="num">4.</span>Round notes</h2>
+    <p class="sub">Context that does not belong in the severity table.</p>
+
+    <div class="grid-2">
+      <div class="mini">
+        <h4>What held up well</h4>
+        <p>The core MFA flows are stable: enrolment, valid/invalid TOTP login, enforcement while pending, recovery-code login and reuse rejection, policy modes, grace creation, throttling, and the main regression paths all pass. The round-1 fixes for the grace deadline time, reminder flood, throttling, deep-link return, recovery-code warning and enrolment layout were verified as working.</p>
+      </div>
+      <div class="mini">
+        <h4>What still needs work</h4>
+        <p>Three round-1 items did not hold: <b>MFA-25</b> and <b>MFA-41B</b> still fail, and <b>MFA-08</b> is unchanged. There are new sub-case failures around recovery-code feedback (<b>42B/43B/45B</b>) and adding a second authenticator (<b>07B/07C</b>), plus policy decisions around replay, mandatory enrolment, grace reconfiguration, and ownership of account recovery.</p>
+        <p><b>Since this run:</b> the root cause of MFA-25 was confirmed and fixed &mdash; the round-1 fix was inert because the success handler is overwritten by the framework configurer during build. It needs a re-test on a build containing the change rather than further analysis. <b>MFA-41B is fixed too</b>, using the one-session-store approach this report proposed. MFA-08 is untouched. <b>MFA-13 is not a defect:</b> the &plusmn;1-step tolerance and the resulting 90-second code lifetime are intended, and replay is blocked by <code>lastAcceptedStep</code>.</p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <strong>Not every failure is a code defect</strong>
+      <p><b>MFA-100 is a policy decision, not an outstanding bug.</b> Enrolment completes when the second factor is confirmed; the recovery-code sheet is advisory and navigating away leaves the account enrolled. The sheet was made urgent to compensate. The duplicate-factor defect found alongside it was a real bug and is fixed.</p>
+      <p><b>MFA-62 is settled</b> (&ldquo;settled&rdquo;, not &ldquo;fixed&rdquo;: it awaits re-test). In REQUIRED mode a newly registered account must enrol and save its recovery codes and is granted no grace window; accounts that existed before the posture came into force keep theirs. That is why <code>grace-cutoff</code> is now mandatory under REQUIRED. <b>MFA-83</b> is a pre-existing sample-registration problem that appears in the regression block, not an MFA regression. <b>MFA-20</b>, <b>MFA-66</b> and <b>MFA-66B</b> are still product/policy decisions. <b>MFA-67B</b> and parts of <b>MFA-94</b> are copy and feedback issues. Treat the severity table as impact, not as a single “fix these 18 bugs” list.</p>
+    </div>
+  </section>
+  <section class="panel" id="pending">
+    <h2><span class="num">5.</span>Pending and not executed</h2>
+    <p class="sub">13 checks are pending. These are not passes and should not be counted as coverage until they are run or explicitly waived.</p>
+
+    <div class="grid-2">
+      <div class="mini">
+        <h4>Waiting for a later run or environment</h4>
+        <ul class="clean">
+          <li><span class="tag">MFA-23</span> Browser Back/Forward during authentication &mdash; not executed.</li>
+          <li><span class="tag">MFA-35</span> Challenge after session expiry &mdash; deferred; no session code was touched by the fixes, so this will be tested again in round 3.</li>
+          <li><span class="tag">MFA-36</span> Session expiry after successful MFA &mdash; deferred; no session code was touched by the fixes, so this will be tested again in round 3.</li>
+          <li><span class="tag">MFA-73</span> Recovery-code verification without vault access &mdash; controlled-environment test outstanding.</li>
+          <li><span class="tag">MFA-79</span> ORCID linking &mdash; not tested.</li>
+          <li><span class="tag">MFA-84</span> Authorized data download &mdash; download server not configured.</li>
+        </ul>
+      </div>
+      <div class="mini">
+        <h4>Waiting for a process or policy answer</h4>
+        <ul class="clean">
+          <li><span class="tag">MFA-46</span> Recovery after losing the authenticator &mdash; <span class="owner">Owner: unassigned.</span> Decide who handles identity verification and recovery.</li>
+          <li><span class="tag">MFA-47</span> Administrative re-enrolment &mdash; <span class="owner">Owner: unassigned.</span> Decide who may re-enrol; no permanent exemption.</li>
+          <li><span class="tag">MFA-54</span> Enforcement for administrative accounts &mdash; <span class="owner">Owner: unassigned.</span> Decide whether admins ever get an exemption.</li>
+          <li><span class="tag">MFA-85</span> Existing PAT for an authorized programmatic request &mdash; PAT policy to confirm.</li>
+          <li><span class="tag">MFA-86</span> Create a PAT &mdash; creation works; token use untested; download server unavailable.</li>
+          <li><span class="tag">MFA-87</span> Revoke a PAT &mdash; revocation works; rejection untested; download server unavailable.</li>
+          <li><span class="tag">MFA-88</span> Programmatic auth after MFA enrolment &mdash; policy unresolved.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  <section class="panel" id="full">
+    <h2><span class="num">6.</span>Full results, in test order</h2>
+    <p class="sub">All 110 recorded checks, including the sub-cases added in round 2. Failures are repeated here with their impact and likely next step.</p>
+
+    <div class="table-wrap">
+      <table class="results">
+        <thead>
+          <tr><th>Test code</th><th>Test</th><th>Status</th><th>Comments</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="code">MFA-01</td>
+            <td class="test-cell"><span class="test-name">Enrol using the QR code</span><span class="expected">Expected: authenticator successfully registered.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Registered and usable. No issues observed.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-02</td>
+            <td class="test-cell"><span class="test-name">Enrol using the manual setup key</span><span class="expected">Expected: manual setup works without scanning a QR code.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Manual key path works. No issues observed.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-03</td>
+            <td class="test-cell"><span class="test-name">Enter an incorrect code during enrolment</span><span class="expected">Expected: enrolment is not confirmed.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Enrolment was not confirmed with a wrong code.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-04</td>
+            <td class="test-cell"><span class="test-name">Cancel enrolment halfway through</span><span class="expected">Expected: no incomplete factor becomes active.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">No incomplete factor becomes active. The authenticator may keep generating codes, but they are not registered and are not valid.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-05</td>
+            <td class="test-cell"><span class="test-name">Refresh the page during enrolment</span><span class="expected">Expected: no inconsistent enrolment state.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">No inconsistent state observed.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-06</td>
+            <td class="test-cell"><span class="test-name">Close the browser during enrolment and return</span><span class="expected">Expected: account remains in a consistent state.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Account remains consistent.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-07</td>
+            <td class="test-cell"><span class="test-name">Adding an authenticator</span><span class="expected">Expected: both authenticators can be used to sign in.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Both factors work for sign-in.</td>
+          </tr>
+          <tr class="sev-low">
+            <td class="code">MFA-07B</td>
+            <td class="test-cell"><span class="test-name">Adding an authenticator &mdash; duplicate label</span><span class="expected">Expected: no discrepancy in the result.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill low">Low</span> “Authenticator app” sometimes appears underneath an authenticator; about 1 in 5, independent of QR vs manual setup. See image in source sheet. Capture exact name/casing; likely a name/type or rendering edge case.</td>
+          </tr>
+          <tr class="sev-medium">
+            <td class="code">MFA-07C</td>
+            <td class="test-cell"><span class="test-name">Adding another authenticator immediately in the same session</span><span class="expected">Expected: the setup page is empty and fresh.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill medium">Medium</span> The previous “Code from the app” remains in the field. <code>TwoFactorEnrolmentMain</code> is UI-scoped and does not clear the persistent <code>code</code> field in <code>render()</code>. Clear it on entry.</td>
+          </tr>
+          <tr class="sev-low">
+            <td class="code">MFA-08</td>
+            <td class="test-cell"><span class="test-name">Remove an existing authenticator in OPTIONAL mode</span><span class="expected">Expected: removal respects the active MFA policy.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill low">Low</span> The “contacting an administrator” warning still appears in OPTIONAL mode after the fix. Only show that consequence when policy is REQUIRED or the action actually ends enrolment.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-09</td>
+            <td class="test-cell"><span class="test-name">Factor removal or replacement without reauthentication</span><span class="expected">Expected: unauthorized factor changes are prevented.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Tested within the same session; stale or cross-session requests were not tested.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-09B</td>
+            <td class="test-cell"><span class="test-name">Rename authenticator</span><span class="expected">Expected: the new name persists.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">New name persists.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-10</td>
+            <td class="test-cell"><span class="test-name">Log in with correct credentials and a valid TOTP</span><span class="expected">Expected: authentication succeeds.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Authentication succeeds.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-11</td>
+            <td class="test-cell"><span class="test-name">Log out and log in again</span><span class="expected">Expected: MFA is required again when applicable.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">MFA required again where the policy applies.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-12</td>
+            <td class="test-cell"><span class="test-name">Enter an incorrect TOTP</span><span class="expected">Expected: authentication is denied.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Denied.</td>
+          </tr>
+          <tr class="sev-high">
+            <td class="code">MFA-13</td>
+            <td class="test-cell"><span class="test-name">Expired TOTP outside the permitted tolerance</span><span class="expected">Expected: an expired code is denied.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill high">High</span> A code that expired about 20 seconds earlier was accepted. &plusmn;1 step means up to ~90 seconds of acceptability for a 30-second code. Decide/document tolerance; consider configurability.
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; intended behaviour, not a defect</span>
+                <p>Accepted code lifetime is deliberately three 30-second steps, so a drifting phone clock still works; replay is prevented separately by the monotonic <code>lastAcceptedStep</code>, so a code is usable for up to 90 seconds but only once. Documented in <code>Totp</code>, <code>SecondFactor.lastAcceptedStep</code> and <code>docs/migrations/NEXT.md</code>. Not a defect &mdash; restate the expectation for round 3.</p>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td class="code">MFA-14</td>
+            <td class="test-cell"><span class="test-name">Submit an empty TOTP field</span><span class="expected">Expected: validation prevents authentication.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Validation prevents authentication.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-15</td>
+            <td class="test-cell"><span class="test-name">Submit an MFA code without completing the first factor</span><span class="expected">Expected: authentication is denied.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Denied and redirected back to the first factor. Correct behaviour.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-16</td>
+            <td class="test-cell"><span class="test-name">ORCID is no longer available as a login method</span><span class="expected">Expected: ORCID remains an account attribute only.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">ORCID is treated as an account attribute. An ORCID-linked account has not yet been tested; coverage gap, not a failure.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-17</td>
+            <td class="test-cell"><span class="test-name">Letters or special characters in the TOTP field</span><span class="expected">Expected: invalid input is handled gracefully.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Letters, special characters and emojis handled gracefully.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-18</td>
+            <td class="test-cell"><span class="test-name">Code with too few or too many digits</span><span class="expected">Expected: invalid input is rejected.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Too many digits are not possible for the user; too few are rejected.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-19</td>
+            <td class="test-cell"><span class="test-name">Paste a code with leading, trailing or middle spaces</span><span class="expected">Expected: input is handled consistently without an exception.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Handled consistently.</td>
+          </tr>
+          <tr class="sev-medium">
+            <td class="code">MFA-20</td>
+            <td class="test-cell"><span class="test-name">Submit the same valid TOTP twice</span><span class="expected">Expected: no unintended replay or duplicate authentication.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill medium">Medium</span> Replay is rejected now. A still-valid code that was already used is refused, so password-vault users may be confused or have to wait for the next code. Deliberate security trade-off; decide on the wording/UX without weakening AUTH-NFR-03.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-21</td>
+            <td class="test-cell"><span class="test-name">Double-click the verification button</span><span class="expected">Expected: no duplicate processing or inconsistent session state.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">No duplicate processing observed.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-22</td>
+            <td class="test-cell"><span class="test-name">Refresh the page during MFA verification</span><span class="expected">Expected: no unexpected authentication or crash.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">No unexpected authentication or crash.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-23</td>
+            <td class="test-cell"><span class="test-name">Browser Back and Forward during authentication</span><span class="expected">Expected: authentication state remains consistent.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment">Not executed in this round.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-24</td>
+            <td class="test-cell"><span class="test-name">Close the browser during MFA and reopen</span><span class="expected">Expected: no unintended authenticated session.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">No unintended session. Observation: on the multi-node deployment the first step had to be repeated &mdash; check session affinity/sticky sessions.</td>
+          </tr>
+          <tr class="sev-critical">
+            <td class="code">MFA-25</td>
+            <td class="test-cell"><span class="test-name">Cancel the MFA challenge / choose a different account</span><span class="expected">Expected: the user remains unauthenticated; the next account cannot inherit the previous challenge.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill critical">Critical</span> Still reproduces: A is challenged, “Use a different account” is chosen, B signs in, A’s challenge returns, A’s TOTP logs in as A (wrong email/password); non-MFA user locked out; persists on refresh. Confirm the deployed commit; if current, trace the filter/session path outside the success handler.
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; fixed after this run</span>
+                <p>Cause confirmed: the success handler was registered in a form that <code>VaadinSecurityConfigurer.init()</code> overwrites during <code>build()</code>, so it never ran &mdash; the suggested next step (&ldquo;trace outside the success handler&rdquo;) is what found it. Fixed in <code>SecurityConfiguration</code> (handler installed by a later configurer) and hardened in <code>MfaChallengeEnforcementFilter</code> (a pending login for another account is discarded, never acted on). Pinned by <code>MfaSuccessHandlerWiringSpec</code> and <code>MfaAccountSwitchEnforcementSpec</code>.</p>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td class="code">MFA-26</td>
+            <td class="test-cell"><span class="test-name">Protected pages while MFA is pending</span><span class="expected">Expected: protected functionality remains inaccessible.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Redirects to the login page.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-27</td>
+            <td class="test-cell"><span class="test-name">Protected bookmarked page in another tab while MFA is pending</span><span class="expected">Expected: no full authentication before factor verification.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Redirects to the login page.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-28</td>
+            <td class="test-cell"><span class="test-name">Protected application endpoints while MFA is pending</span><span class="expected">Expected: backend enforces authentication independently of the UI.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Backend enforces the requirement independently of the UI.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-29</td>
+            <td class="test-cell"><span class="test-name">Authentication state after password reset</span><span class="expected">Expected: no unintended authenticated session.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">No unintended session established.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-30</td>
+            <td class="test-cell"><span class="test-name">Authentication state after account confirmation</span><span class="expected">Expected: account confirmation does not bypass MFA.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">No bypass. Suggestion: for a new user under REQUIRED, redirect automatically to 2FA setup instead of relying on the banner.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-31</td>
+            <td class="test-cell"><span class="test-name">Direct navigation away from mandatory enrolment</span><span class="expected">Expected: normal functionality remains restricted as specified.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Restrictions hold as specified.</td>
+          </tr>
+
+          <tr>
+            <td class="code">MFA-32</td>
+            <td class="test-cell"><span class="test-name">Log in using two different browsers</span><span class="expected">Expected: authentication states remain consistent and isolated.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">States remain isolated.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-33</td>
+            <td class="test-cell"><span class="test-name">Log in using an incognito/private window</span><span class="expected">Expected: a new session requires authentication.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">New session requires authentication. Note: multiple Safari incognito tabs are treated as separate sessions.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-34</td>
+            <td class="test-cell"><span class="test-name">Open multiple tabs during MFA verification</span><span class="expected">Expected: session state remains consistent.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Session state remains consistent.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-35</td>
+            <td class="test-cell"><span class="test-name">MFA challenge after its session expires</span><span class="expected">Expected: an expired challenge cannot establish authentication.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment">No session code was touched by the fixes, so this check is deferred and will be tested again in round 3.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-36</td>
+            <td class="test-cell"><span class="test-name">Session expiration after successful MFA</span><span class="expected">Expected: reauthentication is required after expiration.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment">No session code was touched by the fixes, so this check is deferred and will be tested again in round 3.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-37</td>
+            <td class="test-cell"><span class="test-name">Log out and return to a previously authenticated tab</span><span class="expected">Expected: protected functionality is no longer accessible.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Protected functionality is no longer accessible.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-38</td>
+            <td class="test-cell"><span class="test-name">Logout invalidates the server-side session</span><span class="expected">Expected: the logged-out session is no longer authorized.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Logged-out session is no longer authorized.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-39</td>
+            <td class="test-cell"><span class="test-name">Session established before MFA enforcement</span><span class="expected">Expected: existing session follows the documented transition policy.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Follows the documented transition policy.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-39B</td>
+            <td class="test-cell"><span class="test-name">Session after a property change and service restart</span><span class="expected">Expected: the user is kicked to the login page.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Kicked to the login page as expected.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-40</td>
+            <td class="test-cell"><span class="test-name">Generate recovery codes during enrolment or through management</span><span class="expected">Expected: recovery codes are successfully provided.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Recovery codes provided.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-41</td>
+            <td class="test-cell"><span class="test-name">Log in using a valid recovery code</span><span class="expected">Expected: authentication succeeds.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Authentication succeeds.</td>
+          </tr>
+          <tr class="sev-high">
+            <td class="code">MFA-41B</td>
+            <td class="test-cell"><span class="test-name">Consuming all recovery codes</span><span class="expected">Expected: a warning that all recovery codes are consumed.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill high">High</span> Still failing after the fix. Likely cause: the challenge writes the count to <code>HttpSession</code>, while <code>MfaEnrolmentPrompt</code> reads <code>VaadinSession</code>. Use one session store or pass the count through session completion.
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; fixed after this run</span>
+                <p>Cause confirmed. Both sides now go through <code>RecoveryCodeCountNotice</code>, which owns the session key and the store and takes no session argument, so the mismatched-store defect cannot recur. Note for round 3: the round-1 spec passed while this was broken because it compared a constant with itself.</p>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td class="code">MFA-42</td>
+            <td class="test-cell"><span class="test-name">Enter an incorrect recovery code</span><span class="expected">Expected: authentication is denied.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Rejected.</td>
+          </tr>
+          <tr class="sev-medium">
+            <td class="code">MFA-42B</td>
+            <td class="test-cell"><span class="test-name">Incorrect recovery code &mdash; user feedback</span><span class="expected">Expected: a message tells the user the code is invalid.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill medium">Medium</span> No message; the field just clears. The error span is only in the TOTP section, so it is hidden in recovery mode. Add the alert to the recovery step.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-43</td>
+            <td class="test-cell"><span class="test-name">Reuse an already consumed recovery code</span><span class="expected">Expected: the consumed code is rejected.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Rejected.</td>
+          </tr>
+          <tr class="sev-medium">
+            <td class="code">MFA-43B</td>
+            <td class="test-cell"><span class="test-name">Reuse a consumed recovery code &mdash; user feedback</span><span class="expected">Expected: a message says the code is already used or at least invalid.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill medium">Medium</span> Same as 42B: no message, field clears. The rejection works; the feedback is missing.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-44</td>
+            <td class="test-cell"><span class="test-name">Regenerate recovery codes</span><span class="expected">Expected: a replacement set is generated.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Replacement set generated.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-45</td>
+            <td class="test-cell"><span class="test-name">Use a code from the old recovery set</span><span class="expected">Expected: old recovery code is rejected.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Old code rejected.</td>
+          </tr>
+          <tr class="sev-medium">
+            <td class="code">MFA-45B</td>
+            <td class="test-cell"><span class="test-name">Old recovery-set code &mdash; user feedback</span><span class="expected">Expected: a message says the code is already used or at least invalid.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill medium">Medium</span> Same as 42B/43B: no message, field clears. One shared recovery-error component should cover all three.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-46</td>
+            <td class="test-cell"><span class="test-name">Use recovery after losing access to the authenticator</span><span class="expected">Expected: account can be recovered through the approved process.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment"><span class="owner">Owner: unassigned.</span> Process question still open: who is responsible for account recovery in this case?</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-47</td>
+            <td class="test-cell"><span class="test-name">Administrative re-enrolment</span><span class="expected">Expected: account can be recovered without a permanent MFA exemption.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment"><span class="owner">Owner: unassigned.</span> Same ownership question as MFA-46; must not create a permanent exemption.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-48</td>
+            <td class="test-cell"><span class="test-name">Log in with MFA configured as OFF</span><span class="expected">Expected: behaviour matches the disabled policy.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Matches the disabled policy.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-49</td>
+            <td class="test-cell"><span class="test-name">Unenrolled user in OPTIONAL mode</span><span class="expected">Expected: login works without mandatory enrolment.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Can log in with password alone.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-50</td>
+            <td class="test-cell"><span class="test-name">Voluntarily enrol in OPTIONAL mode</span><span class="expected">Expected: enrolment succeeds.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Enrolment succeeds. This is separate from registration.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-51</td>
+            <td class="test-cell"><span class="test-name">Enrolled user in OPTIONAL mode</span><span class="expected">Expected: the enrolled factor is enforced according to policy.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Factor enforced according to policy.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-52</td>
+            <td class="test-cell"><span class="test-name">Enrolled user in REQUIRED mode</span><span class="expected">Expected: second factor is required.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Second factor required.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-53</td>
+            <td class="test-cell"><span class="test-name">Unenrolled user in REQUIRED mode</span><span class="expected">Expected: grace and mandatory enrolment rules apply.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Grace and mandatory enrolment rules applied (tested during grace).</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-54</td>
+            <td class="test-cell"><span class="test-name">MFA enforcement for administrative accounts</span><span class="expected">Expected: no permanent exemption exists.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment"><span class="owner">Owner: unassigned.</span> Admin accounts can log in with username/password and see the “MFA will be enforced soon” banner. The permanent-exemption question is still open.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-55</td>
+            <td class="test-cell"><span class="test-name">Transition from OPTIONAL to REQUIRED</span><span class="expected">Expected: existing account states are handled correctly.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Existing states handled correctly.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-56</td>
+            <td class="test-cell"><span class="test-name">Transition from OFF to REQUIRED</span><span class="expected">Expected: unenrolled users are not locked out without a deadline.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Users are notified of the requirement and grace period at the top of the page. The OFF &rarr; ON round-trip is covered by MFA-66B.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-56B</td>
+            <td class="test-cell"><span class="test-name">Transition from OPTIONAL to OFF to REQUIRED/OPTIONAL</span><span class="expected">Expected: enrolled users are at least notified that their 2FA was deleted.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Everything persists. After OFF &rarr; ON, the user is prompted for 2FA and a valid code works.</td>
+          </tr>
+
+          <tr>
+            <td class="code">MFA-57</td>
+            <td class="test-cell"><span class="test-name">First login of an unenrolled user under REQUIRED</span><span class="expected">Expected: a grace deadline is established.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Grace deadline established.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-58</td>
+            <td class="test-cell"><span class="test-name">First login minutes after REQUIRED activation (10-minute grace)</span><span class="expected">Expected: the user still receives the full configured grace period.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Full configured window granted.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-59</td>
+            <td class="test-cell"><span class="test-name">Log out and log in again during grace</span><span class="expected">Expected: the original deadline remains unchanged.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Original deadline unchanged.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-60</td>
+            <td class="test-cell"><span class="test-name">Continue using the session during grace</span><span class="expected">Expected: the deadline is not extended.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Deadline not extended.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-61</td>
+            <td class="test-cell"><span class="test-name">Visibility of the grace deadline</span><span class="expected">Expected: the user can see the applicable deadline.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Deadline now includes the time of day. Fixed since round 1.</td>
+          </tr>
+          <tr class="sev-high">
+            <td class="code">MFA-62</td>
+            <td class="test-cell"><span class="test-name">Dismiss the mandatory enrolment screen</span><span class="expected">Expected: the enrolment interstitial cannot be dismissed.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill high">High</span> Users are not forced into 2FA. The REQUIRED banner has no “Not now”, but it is still a banner; the user can ignore it and keep using the app during grace. Suggestion: redirect first-time REQUIRED users straight to setup.
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-02 &middot; awaiting re-test</span>
+                <p>Confirmed, and the decisive case was narrower than the report could see: <em>an account that registers while REQUIRED is already in force</em>. It was granted a 48-hour window like everybody else, so it could ignore the interstitial for two days. The rule is now that such an account must enrol and save its recovery codes, with no window; only accounts registered before the posture came into force keep one, because they are the population the window exists for.</p>
+                <p>The interstitial itself needed no change &mdash; it was already non-dismissible and already withholds the session until the codes are acknowledged. What changed is that the login gate now sends new registrants to it. <code>grace-cutoff</code> became mandatory under REQUIRED, so a deployment cannot start in a state where this is silently untrue.</p>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td class="code">MFA-63</td>
+            <td class="test-cell"><span class="test-name">Complete enrolment during grace</span><span class="expected">Expected: normal authenticated access becomes available.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Normal access available after enrolment.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-64</td>
+            <td class="test-cell"><span class="test-name">Log in after grace expiration without enrolling</span><span class="expected">Expected: normal password-only access is denied.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Password-only access denied. Observation: an already signed-in session is not kicked when the grace period expires &mdash; decide whether that is acceptable.</td>
+          </tr>
+          <tr class="sev-high">
+            <td class="code">MFA-64B</td>
+            <td class="test-cell"><span class="test-name">Message after grace expiration</span><span class="expected">Expected: a clear message explains the lockout and how to regain access.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill high">High</span> Lockout correct, but no visible message despite <code>?graceExpired</code>. Likely unreachable: the redirect does not store a pending login, and the view reroutes to <code>/login</code> without one. Make the message state reachable or carry the identity.
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; fixed after this run</span>
+                <p>Cause confirmed. The <code>graceExpired</code> check now runs before the pending-login guard, so the explanation renders without one; the guard still applies otherwise. The query key is shared between both redirects and the view, so it cannot drift. Pinned by <code>GraceExpiredMessageSpec</code>.</p>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td class="code">MFA-65</td>
+            <td class="test-cell"><span class="test-name">Account with no existing grace deadline</span><span class="expected">Expected: the configured window is granted, not immediate lockout.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Configured window granted; no immediate lockout.</td>
+          </tr>
+          <tr class="sev-medium">
+            <td class="code">MFA-66</td>
+            <td class="test-cell"><span class="test-name">Configured grace-period duration</span><span class="expected">Expected: the deadline matches the deployment configuration.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill medium">Medium</span> Changing the config does not affect existing deadlines. <code>MfaLoginGuard</code> uses <code>startIfAbsent</code>, so the stored deadline wins. ADR-consistent but operationally risky; decide whether to recompute open windows.</td>
+          </tr>
+          <tr class="sev-medium">
+            <td class="code">MFA-66B</td>
+            <td class="test-cell"><span class="test-name">Disable and re-enable MFA</span><span class="expected">Expected: unenrolled users receive a new grace period after re-enabling.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill medium">Medium</span> The original deadline is retained across OFF &rarr; ON, so an expired user is locked out immediately on re-enable. ADR-consistent but surprising; decide whether re-enabling grants a fresh window.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-67</td>
+            <td class="test-cell"><span class="test-name">Enrolment reminder emails</span><span class="expected">Expected: reminders follow the configured and documented schedule.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">The flood is fixed; reminders follow the schedule.</td>
+          </tr>
+          <tr class="sev-low">
+            <td class="code">MFA-67B</td>
+            <td class="test-cell"><span class="test-name">Reminder emails are dynamic to the grace period</span><span class="expected">Expected: wording reflects the actual time remaining.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill low">Low</span> Copy is stage-based, not based on remaining time: “about one day left” / “only a few hours left” even when minutes remain. Render the exact deadline or real remaining duration.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-68</td>
+            <td class="test-cell"><span class="test-name">Repeated failed MFA attempts within test limits</span><span class="expected">Expected: configured throttling takes effect.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Throttling takes effect. Fixed since round 1.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-69</td>
+            <td class="test-cell"><span class="test-name">Authentication after the documented throttle window</span><span class="expected">Expected: legitimate authentication recovers as intended.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Recovers as intended.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-70</td>
+            <td class="test-cell"><span class="test-name">Compare authentication failure messages</span><span class="expected">Expected: responses do not disclose sensitive account information.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">No unnecessary account disclosure observed.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-71</td>
+            <td class="test-cell"><span class="test-name">MFA error pages and unexpected failures</span><span class="expected">Expected: no stack traces, secrets or internal configuration are exposed.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">No stack traces, secrets or internal configuration found. The tester asks for a second pair of eyes because this is too important for one reviewer.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-72</td>
+            <td class="test-cell"><span class="test-name">Factor verification unavailable (controlled environment)</span><span class="expected">Expected: authentication fails closed.</span></td>
+            <td><span class="pill auto">Automated</span></td>
+            <td class="comment">Covered by automated tests; not a manual pass.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-73</td>
+            <td class="test-cell"><span class="test-name">Recovery-code verification without vault access</span><span class="expected">Expected: recovery remains independent of the TOTP vault key, subject to availability.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment">Controlled-environment test not executed.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-74</td>
+            <td class="test-cell"><span class="test-name">Register a new account</span><span class="expected">Expected: registration still works.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Works after the routing was fixed on the instance.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-75</td>
+            <td class="test-cell"><span class="test-name">Confirm a newly registered account</span><span class="expected">Expected: account confirmation still works.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Works after the routing was fixed on the instance.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-76</td>
+            <td class="test-cell"><span class="test-name">Request a password reset</span><span class="expected">Expected: the reset email is delivered through the supported flow.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Reset email delivered.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-77</td>
+            <td class="test-cell"><span class="test-name">Complete a password reset</span><span class="expected">Expected: password reset works correctly.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Reset completes correctly.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-78</td>
+            <td class="test-cell"><span class="test-name">Change an existing password</span><span class="expected">Expected: password change works correctly.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Password change works.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-79</td>
+            <td class="test-cell"><span class="test-name">Link an ORCID account</span><span class="expected">Expected: ORCID linking works without becoming a login method.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment">Not tested in this round.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-80</td>
+            <td class="test-cell"><span class="test-name">Open a protected page before login and complete authentication</span><span class="expected">Expected: the user returns to the intended page when supported.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Fixed. Previous observation retained for documentation: landing on home after re-login seems reasonable to the tester.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-81</td>
+            <td class="test-cell"><span class="test-name">View existing projects after MFA login</span><span class="expected">Expected: authorized projects remain accessible.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Projects accessible.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-82</td>
+            <td class="test-cell"><span class="test-name">Create a test project after MFA login</span><span class="expected">Expected: project creation works normally.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Project creation works. Observation: a weird notification appeared when creating experiment groups to go to samples (screenshot in source); unrelated to MFA.</td>
+          </tr>
+          <tr class="sev-high">
+            <td class="code">MFA-83</td>
+            <td class="test-cell"><span class="test-name">Sample and experimental metadata functionality</span><span class="expected">Expected: existing functionality remains unaffected.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill high">High</span> Invalid sample + Register shows success, but nothing is stored. Valid samples do not appear until refresh (empty table first). Pre-existing sample-registration defect, not MFA-specific; assign to the samples/metadata owner.
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; out of scope for the MFA epic</span>
+                <p><b>Request to the reviewer: please file a separate issue.</b> Real defect, wrong epic &#8212; it is sample registration, not authentication, and it neither regressed nor is affected by the second factor. Ticket it with the two symptoms (success reported on an invalid sample; registered samples invisible until refresh) and assign the samples/metadata owner.</p>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td class="code">MFA-84</td>
+            <td class="test-cell"><span class="test-name">Authorized data download functionality</span><span class="expected">Expected: data downloads still work.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment">Not tested; download server not configured.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-85</td>
+            <td class="test-cell"><span class="test-name">Existing PAT for an authorized programmatic request</span><span class="expected">Expected: behaviour matches the agreed PAT policy.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment">Not tested; PAT policy still to be confirmed.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-86</td>
+            <td class="test-cell"><span class="test-name">Create a PAT through the authenticated UI</span><span class="expected">Expected: creation follows the agreed MFA/PAT policy.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment">Creation works. Did not test whether the PAT actually works; download server is not configured.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-87</td>
+            <td class="test-cell"><span class="test-name">Revoke a test PAT</span><span class="expected">Expected: revocation works and the revoked credential is rejected.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment">Revocation works. Did not test whether the revoked PAT is actually rejected; download server is not configured.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-88</td>
+            <td class="test-cell"><span class="test-name">Programmatic authentication after MFA enrolment</span><span class="expected">Expected: behaviour matches the agreed programmatic access policy.</span></td>
+            <td><span class="pill pend">Pending</span></td>
+            <td class="comment">Not tested; PAT/programmatic policy unresolved.</td>
+          </tr>
+
+          <tr>
+            <td class="code">MFA-89</td>
+            <td class="test-cell"><span class="test-name">MFA setup instructions in OPTIONAL mode</span><span class="expected">Expected: instructions are understandable for a new user.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Very clear.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-89b</td>
+            <td class="test-cell"><span class="test-name">MFA setup instructions in REQUIRED mode</span><span class="expected">Expected: instructions are understandable for a new user.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Clear. See the MFA-62 suggestion about redirecting first-time REQUIRED users.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-90</td>
+            <td class="test-cell"><span class="test-name">QR code readability</span><span class="expected">Expected: the QR code can be scanned reliably.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Scans reliably.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-91</td>
+            <td class="test-cell"><span class="test-name">Recovery-code instructions</span><span class="expected">Expected: the user understands how to store and use the codes safely.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Understood. Observation: refreshing without pressing “I have saved my keys” means the codes cannot be shown again. Accepted by design; the loss is now surfaced and regeneration is the way out.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-92</td>
+            <td class="test-cell"><span class="test-name">Navigate MFA screens using only the keyboard</span><span class="expected">Expected: essential controls remain accessible.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Keyboard navigation works.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-93</td>
+            <td class="test-cell"><span class="test-name">MFA screens at different browser window sizes</span><span class="expected">Expected: content and controls remain usable.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Fixed. Previous low-resolution cutoff is retained only for documentation.</td>
+          </tr>
+          <tr class="sev-medium">
+            <td class="code">MFA-94</td>
+            <td class="test-cell"><span class="test-name">Feedback after successful and unsuccessful actions</span><span class="expected">Expected: messages are clear and consistent.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill medium">Medium</span> REQUIRED banner is too weak and does not state possible lockout. “On this installation” is meaningless to users. Banner does not clear after setup in either mode. Rename helper “Shown in this list” is confusing. Also see recovery feedback 42B/43B/45B.</td>
+          </tr>
+          <tr>
+            <td class="code">MFA-95</td>
+            <td class="test-cell"><span class="test-name">Factor enrolment, removal and replacement audit events</span><span class="expected">Expected: required lifecycle events are recorded.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">Both creation and update times are captured.</td>
+          </tr>
+          <tr class="sev-high">
+            <td class="code">MFA-96</td>
+            <td class="test-cell"><span class="test-name">Factor use, recovery and administrative audit events</span><span class="expected">Expected: required authentication and recovery events are recorded.</span></td>
+            <td><span class="pill fail">Failure</span></td>
+            <td class="comment"><span class="pill high">High</span> No audit events are recorded for factor use, recovery, or administrative actions. Application logs exist but are not a durable, queryable audit trail. Agree event set/storage before sign-off (AUTH-R-04).
+              <div class="devnote">
+                <span class="pill dev">Developer note &middot; added 2026-12-02 &middot; awaiting re-test</span>
+                <p>Implemented as an append-only <code>mfa_audit_event</code> table: six event types, an explicit <code>succeeded</code>/<code>rejected</code> outcome, refusals recorded because a burst of them is the signal, no foreign key to <code>users</code> so evidence outlives the account, and no secret in any column. Recording never fails the caller &mdash; a broken audit table degrades to &ldquo;no record&rdquo;, not to &ldquo;cannot sign in&rdquo;. Retention is still an operator decision and is required before the first row is written; <code>actorId</code> is reserved for a future administrative path and is currently vacuous, both documented rather than glossed.</p>
+                <p>Full reasoning is in the round-2 row above; DDL in <code>sql/migrations/drafts/mfa-audit-event.sql</code>, also added to <code>sql/complete-schema.sql</code> so a fresh install is not missing it.</p>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td class="code">MFA-97</td>
+            <td class="test-cell"><span class="test-name">Review logs for accidental secret disclosure</span><span class="expected">Expected: credentials, TOTP seeds and recovery codes are not exposed.</span></td>
+            <td><span class="pill ok">Success</span></td>
+            <td class="comment">No credentials, TOTP seeds or recovery codes found in the logs. Second reviewer recommended.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="panel" id="next">
+    <h2><span class="num">7.</span>Recommended next steps</h2>
+    <p class="sub">A practical order for the handover, highest impact first.</p>
+
+    <div class="priority">
+      <span class="rank">P0</span>
+      <div><h4>Re-test MFA-25 on a build that contains the fix</h4><p>The finding was accurate and the root cause is now confirmed: the success handler was overwritten by <code>VaadinSecurityConfigurer.init()</code> during <code>build()</code>, so the round-1 fix never ran. The handler is now installed after the framework configurer, and the enforcement filter no longer acts on a pending login that belongs to another account. This is no longer an analysis task &mdash; deploy a build containing the change and repeat the four-step account-switch sequence. This remains the only identity-substitution finding.</p></div>
+    </div>
+    <div class="priority">
+      <span class="rank">P1</span>
+      <div><h4>Name the owner for account recovery and administrative re-enrolment</h4><p>MFA-46, MFA-47 and MFA-54 are blocked on process ownership, not code. Assign a named owner for identity verification, administrative re-enrolment, and the admin-exemption decision, and record it in the release notes.</p></div>
+    </div>
+    <div class="priority">
+      <span class="rank">P2</span>
+      <div><h4>Restore user-facing lockout and recovery guidance</h4><p>MFA-64B is done &mdash; the <code>graceExpired</code> state now renders its explanation, and MFA-41B is done &mdash; the recovery count travels through a single session-store owner. The remaining half is the shared recovery-code feedback (42B/43B/45B): one visible error component for the recovery step, which is a display fix rather than a transport one.</p></div>
+    </div>
+    <div class="priority">
+      <span class="rank">P3</span>
+      <div><h4>Make the policy decisions explicit</h4><p>Decide MFA-20 (strict replay vs vault UX) and MFA-66/66B (recompute open grace windows / fresh window on re-enable). <b>MFA-62 is decided</b> and implemented: under REQUIRED a newly registered account must enrol and save its recovery codes and receives no grace window, while accounts registered before the flip keep theirs &mdash; which is enforced by requiring <code>grace-cutoff</code> under REQUIRED.</p> Record the answers in the ADR or release note so the next round tests against a stated expectation.</p><p><b>MFA-13 is settled:</b> the &plusmn;1-step tolerance is intended (see the developer note in the failure table) and replay is already blocked by <code>lastAcceptedStep</code>. The only residue is a documentation one &mdash; restate the MFA-13 expectation for round 3. Optional: make the skew a configuration property rather than a constant.</p></div>
+    </div>
+    <div class="priority">
+      <span class="rank">P4</span>
+      <div><h4>Clear the low-cost UX defects</h4><p>MFA-07B (duplicate label), MFA-07C (stale code field), MFA-08 (admin warning in OPTIONAL), MFA-94 (copy and banner visibility), MFA-67B (reminder wording). These are individually small but together they are what users will notice.</p></div>
+    </div>
+    <div class="priority">
+      <span class="rank">P5</span>
+      <div><h4>Hand MFA-83 to the samples/metadata owner as a separate issue</h4><p>Invalid samples reporting success and the empty-table-until-refresh behaviour are pre-existing sample-registration defects. They are not caused by MFA and cannot be fixed by it, so they should not sit in this epic's release gate &#8212; but they are the most damaging functional finding in this round and must not be lost either. <b>Ask the reviewer to file a ticket</b> with both symptoms, treating the false success message as the higher severity: it reports success for a write that did not happen, so the user moves on believing the data exists.</p></div>
+    </div>
+    <div class="priority">
+      <span class="rank">P6</span>
+      <div><h4>Plan the audit trail (MFA-96)</h4><p><b>Implemented; only the retention decision is outstanding.</b> The event set and the storage are settled: six events on an append-only <code>mfa_audit_event</code> table, refusals included, no foreign key to <code>users</code>, no secrets. AUTH-R-04 is <em>not</em> being signed off on log lines. <b>What still needs an operator decision before the first row is written:</b> the retention period. Until it is chosen, the table is either unbounded growth or an accidental deletion of evidence, and neither is discoverable afterwards.</p></div>
+    </div>
+    <div class="priority">
+      <span class="rank">P7</span>
+      <div><h4>Finish the coverage and get a second reviewer</h4><p>Re-run the session-timeout checks (35/36) in round 3, PAT end-to-end (85&ndash;88), downloads (84), ORCID linking (79), vault-unavailable recovery (73), Back/Forward (23), and admin enforcement (54). Add a second reviewer for MFA-71/97.</p></div>
+    </div>
+
+    <div class="callout good">
+      <strong>Bottom line</strong>
+      <p>The MFA feature is broadly usable: the main enrolment, login, enforcement, recovery, policy and throttling paths pass. The release decision should not be made on the pass count alone. <b>MFA-25, MFA-41B and MFA-64B</b> were fixed after this run and need only a re-test on a build containing the change; the <b>recovery-code feedback (42B/43B/45B)</b> is the next user-facing gap to close.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Data Manager &middot; MFA Testing Round 2 &middot; Handover</span>
+    <span>Prepared from the round-2 test sheet &middot; qpylon/dev &middot; epic/mfa</span>
+  </div>
+</footer>
+
+</body>
+</html>

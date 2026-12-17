@@ -25,7 +25,7 @@ public class Messages {
   public static String formatPasswordResetEmailContent(String fullName, String passwordResetLink) {
     // The second paragraph must keep working for BOTH ways this message is sent:
     //
-    //  1. the visitor used "forgot your password" on the login page;
+    //  1. the visitor used "forgot password" on the login page;
     //  2. somebody submitted the registration form with an address that already has an account
     //     (AUTH-NFR-03 / FEAT-AUTH-FLOWS-03). That case must be indistinguishable from a successful
     //     registration, so the owner — not the requester — is told, by this message.

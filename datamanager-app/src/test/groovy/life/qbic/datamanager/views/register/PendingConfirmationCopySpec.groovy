@@ -3,24 +3,18 @@ package life.qbic.datamanager.views.register
 import com.vaadin.flow.component.Component
 import com.vaadin.flow.component.UI
 import com.vaadin.flow.component.html.Span
-import com.vaadin.flow.router.BeforeEnterEvent
-import com.vaadin.flow.router.Location
-import com.vaadin.flow.router.NavigationTrigger
-import com.vaadin.flow.router.QueryParameters
-import com.vaadin.flow.router.RouteParameters
-import com.vaadin.flow.router.Router
+import com.vaadin.flow.router.*
 import com.vaadin.flow.server.RouteRegistry
 import com.vaadin.flow.server.VaadinService
 import com.vaadin.flow.server.VaadinSession
 import life.qbic.identity.api.UserInfo
 import life.qbic.identity.api.UserInformationService
-import life.qbic.identity.application.communication.EmailService
 import life.qbic.identity.api.VerificationLinkService
+import life.qbic.identity.application.communication.EmailService
 import life.qbic.identity.application.throttle.AuthAttemptThrottle
 import life.qbic.identity.application.user.policy.EmailConfirmationLinkSupplier
 import life.qbic.identity.domain.repository.AuthAttemptCounter
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.time.Duration
 import java.time.Instant
@@ -80,7 +74,7 @@ class PendingConfirmationCopySpec extends Specification {
     lower.contains('resend verification link')
 
     and: 'the password-reset advice is absent: it dispatches nothing for an unconfirmed account'
-    !lower.contains('forgot your password')
+    !lower.contains('forgot password')
   }
 
   def "an already confirmed account is pointed at the reset flow and offered no resend"() {
@@ -97,7 +91,7 @@ class PendingConfirmationCopySpec extends Specification {
 
     and: 'this is the one state where the reset route is correct advice'
     lower.contains('already has a confirmed account')
-    lower.contains('forgot your password')
+    lower.contains('forgot password')
   }
 
   def "the login link is always present"() {

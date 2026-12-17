@@ -731,6 +731,118 @@ CREATE TABLE IF NOT EXISTS `auth_attempt`
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci;
 
+-- =============================================================================
+-- Self-governed second factor (MILESTONE-MFA)
+--
+-- Created here so a FRESH INSTALL matches an upgraded one: `ddl-auto` is `none` in
+-- application.properties, so Hibernate never creates these tables and this file is the only
+-- path a new installation has. Keeping them out would let a fresh deployment boot with the
+-- login path querying a table that does not exist.
+--
+-- The foreign keys are inline (unlike the incremental scripts, which must add them
+-- conditionally because a pre-existing database may have a `users` table with a different
+-- charset). Here `users` is created in this same script with a pinned collation, so the
+-- parent is known.
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS `user_second_factor`
+(
+    `id`                 bigint(20)    NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `userId`             varchar(255)  NOT NULL,
+    `type`               varchar(16)   NOT NULL
+        COMMENT 'TOTP | WEBAUTHN (open set: a new type is added without DDL)',
+    `secretCiphertext`   text
+        COMMENT 'TOTP only. Base64(nonce||ciphertext||GCM tag), AES-256-GCM under the second-factor master key in the PKCS12 vault. Never a raw seed and never a PAT-style hash.',
+    `webauthnCredential` text
+        COMMENT 'WEBAUTHN only. Serialised credential. Public key material only: there is no server-side secret to leak.',
+    `credentialId`       varchar(1024) DEFAULT NULL
+        COMMENT 'WEBAUTHN only. Base64url credential id, globally unique: the assertion path looks a credential up by this value WITHOUT knowing the account. Never a secret.',
+    `signatureCount`     bigint(20)    DEFAULT NULL
+        COMMENT 'WEBAUTHN only. Signature counter, compared-and-set on every use so a frozen or rewound counter is detectable. NULL = the authenticator reports no counter; 0 is a different fact.',
+    `displayName`        varchar(255)  NOT NULL
+        COMMENT 'User-facing label. Not unique: rows are soft-deleted, so a removed factor must be re-addable under the same name.',
+    `createdAt`          datetime(6)   NOT NULL,
+    `lastUsedAt`         datetime(6)   DEFAULT NULL,
+    `lastAcceptedStep`   bigint(20)    DEFAULT NULL
+        COMMENT 'Highest RFC 6238 step accepted. Replay protection (MFA-20). A step counter, not a timestamp.',
+    `disabledAt`         datetime(6)   DEFAULT NULL
+        COMMENT 'Soft delete. A removed factor is never hard-deleted, so the record keeps showing when it existed and when it stopped.',
+    KEY `idx_user_second_factor_user` (`userId`, `disabledAt`),
+    UNIQUE KEY `uk_user_second_factor_credential` (`credentialId`),
+    CONSTRAINT `chk_user_second_factor_shape`
+        CHECK ((`type` = 'TOTP' AND `secretCiphertext` IS NOT NULL AND `webauthnCredential` IS NULL
+                AND `credentialId` IS NULL AND `signatureCount` IS NULL)
+            OR (`type` = 'WEBAUTHN' AND `webauthnCredential` IS NOT NULL AND
+                `secretCiphertext` IS NULL AND `credentialId` IS NOT NULL)),
+    CONSTRAINT `FK_user_second_factor_user` FOREIGN KEY (`userId`) REFERENCES `users` (`id`)
+        ON DELETE CASCADE
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `user_recovery_code`
+(
+    `id`            bigint(20)   NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `userId`        varchar(255) NOT NULL,
+    `codeHash`      varchar(255) NOT NULL
+        COMMENT 'Keyed HMAC-SHA-256 hex digest. Deterministic on purpose: the login path looks a code up by hash without knowing the account. Deliberately NOT vault-encrypted (ADR 0011 B1).',
+    `createdAt`     datetime(6)  NOT NULL,
+    `usedAt`        datetime(6)  DEFAULT NULL
+        COMMENT 'Single use. Set inside the consuming transaction.',
+    `invalidatedAt` datetime(6)  DEFAULT NULL
+        COMMENT 'Set on regeneration: issuing a new set retires every unused code of the previous set. Usable only while usedAt and invalidatedAt are both NULL.',
+    UNIQUE KEY `uk_user_recovery_code_hash` (`codeHash`),
+    KEY `idx_user_recovery_code_user` (`userId`),
+    CONSTRAINT `FK_user_recovery_code_user` FOREIGN KEY (`userId`) REFERENCES `users` (`id`)
+        ON DELETE CASCADE
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `user_mfa_grace`
+(
+    `userId`     varchar(255) NOT NULL PRIMARY KEY,
+    `startedAt`  datetime(6)  NOT NULL
+        COMMENT 'First login under `required` with no factor enrolled. The window is per account.',
+    `graceUntil` datetime(6)  NOT NULL
+        COMMENT 'Absolute deadline. Absence of this row means "grant a window now", never "deny".',
+    `reminderDueSentAt`   datetime(6) DEFAULT NULL
+        COMMENT 'When the "one day left" reminder was sent; keeps the reminder idempotent across restarts.',
+    `reminderFinalSentAt` datetime(6) DEFAULT NULL
+        COMMENT 'When the final "hours left" reminder was sent.',
+    CONSTRAINT `FK_user_mfa_grace_user` FOREIGN KEY (`userId`) REFERENCES `users` (`id`)
+        ON DELETE CASCADE
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci;
+
+-- Append-only audit trail for the second-factor lifecycle (AUTH-R-04).
+--
+-- Deliberately NO foreign key to `users`: an audit row must survive the account it describes,
+-- and a cascade would let a user deletion erase the evidence. `userId` is the identifier as it
+-- stood at the time. No secret is ever written here — a factorId and an event type identify an
+-- action sufficiently, and these rows are read by administrators.
+CREATE TABLE IF NOT EXISTS `mfa_audit_event`
+(
+    `id`         bigint(20)   NOT NULL AUTO_INCREMENT,
+    `userId`     varchar(255) NOT NULL,
+    `actorId`    varchar(255) NOT NULL,
+    `event`      varchar(48)  NOT NULL
+        COMMENT 'factor_enrolled | factor_removed | factor_used | recovery_codes_generated | recovery_code_redeemed | reenrolment_link_issued',
+    `outcome`    varchar(16)  NOT NULL
+        COMMENT 'succeeded | rejected. Refusals are recorded because a burst of them is the signal.',
+    `factorId`   bigint(20)   DEFAULT NULL,
+    `origin`     varchar(64)  DEFAULT NULL
+        COMMENT 'Coarse client origin/network group. NULL = unknown in this deployment, not "the same machine".',
+    `occurredAt` datetime(6)  NOT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_mfa_audit_event_user` (`userId`, `occurredAt`),
+    KEY `idx_mfa_audit_event_occurred` (`occurredAt`),
+    KEY `idx_mfa_audit_event_type` (`event`, `outcome`, `occurredAt`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `experiments_datamanager_confounding_variables`
 (
     `id`           bigint(20)   NOT NULL AUTO_INCREMENT PRIMARY KEY,

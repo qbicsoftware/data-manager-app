@@ -90,16 +90,16 @@ email address, and authorisation uses `PrincipalSid(userId)`, not the name. What
 
 ## 4. Facts established this session — do not re-derive
 
-| Question | Answer |
-|---|---|
-| Does the app normalise email subaddressing (`+tag`)? | **No.** The regex allows `+`, nothing strips it; `a+1@x` and `a@x` are distinct accounts. Writes are harmless but create extra accounts |
-| Are `Sven@x` and `sven@x` two accounts? | **No.** Comparison is case-insensitive at the DB level (`utf8mb4_unicode_ci`) |
-| Is `userName` an ACL identity? | **No.** Authorisation uses `PrincipalSid(userId)`; the name is display-only |
-| Is there a DB unique constraint on `userName`? | **No.** Application code only |
-| Does an inactive (unconfirmed) account get a password-reset mail? | **No.** `IdentityService.requestPasswordReset` returns success and dispatches nothing. This is why "use Forgot your password" is only correct advice for an *active* account |
-| Are sessions replicated across app instances? | **No.** No `spring-session`, no Hazelcast. Vaadin already requires sticky sessions, so the whole UI — not just the new session attribute — depends on affinity |
-| Which sessions matters for the pending-confirmation page? | The page reads the pending account id from `VaadinSession` (key `EmailConfirmationMain.PENDING_REGISTRATION_USER_ID`). On session loss it explains the situation and points at support; there is no self-service path, by design |
-| Version state | `main` = **1.20.2**, `development` = **1.19.2**. After the patch releases, bump `development` to the released version or a later development→main merge moves the version backwards |
+| Question                                                          | Answer                                                                                                                                                                                                                           |
+|-------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Does the app normalise email subaddressing (`+tag`)?              | **No.** The regex allows `+`, nothing strips it; `a+1@x` and `a@x` are distinct accounts. Writes are harmless but create extra accounts                                                                                          |
+| Are `Sven@x` and `sven@x` two accounts?                           | **No.** Comparison is case-insensitive at the DB level (`utf8mb4_unicode_ci`)                                                                                                                                                    |
+| Is `userName` an ACL identity?                                    | **No.** Authorisation uses `PrincipalSid(userId)`; the name is display-only                                                                                                                                                      |
+| Is there a DB unique constraint on `userName`?                    | **No.** Application code only                                                                                                                                                                                                    |
+| Does an inactive (unconfirmed) account get a password-reset mail? | **No.** `IdentityService.requestPasswordReset` returns success and dispatches nothing. This is why "use Forgot password" is only correct advice for an *active* account                                                          |
+| Are sessions replicated across app instances?                     | **No.** No `spring-session`, no Hazelcast. Vaadin already requires sticky sessions, so the whole UI — not just the new session attribute — depends on affinity                                                                   |
+| Which sessions matters for the pending-confirmation page?         | The page reads the pending account id from `VaadinSession` (key `EmailConfirmationMain.PENDING_REGISTRATION_USER_ID`). On session loss it explains the situation and points at support; there is no self-service path, by design |
+| Version state                                                     | `main` = **1.20.2**, `development` = **1.19.2**. After the patch releases, bump `development` to the released version or a later development→main merge moves the version backwards                                              |
 
 ---
 
