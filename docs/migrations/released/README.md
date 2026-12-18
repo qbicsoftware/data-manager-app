@@ -11,6 +11,7 @@ guide.
 
 | Release | Guide | Scripts |
 |---|---|---|
+| **1.21.1** | [`v1.21.1.md`](v1.21.1.md) | — *(no schema changes)* |
 | **1.21.0** | [`v1.21.0.md`](v1.21.0.md) | [`v1.21.0/`](v1.21.0/) |
 | **1.20.6** | [`v1.20.6.md`](v1.20.6.md) | — *(no schema changes)* |
 | **1.20.5** | [`v1.20.5.md`](v1.20.5.md) | — *(no schema changes)* |
