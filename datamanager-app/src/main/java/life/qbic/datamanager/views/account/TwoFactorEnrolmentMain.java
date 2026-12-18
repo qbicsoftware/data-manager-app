@@ -319,6 +319,14 @@ public class TwoFactorEnrolmentMain extends Main implements BeforeEnterObserver 
         showEnrolledWithoutNewCodes(accountEmail, unusedCodes > 0);
         return;
       }
+      // Marked BEFORE the codes are written, not before the sheet opens.
+      //
+      // MFA-91's marker says "a sheet existed and was never saved", and a generation that fails has
+      // exactly the same consequence: the account ends up with a factor and no codes. Recording it
+      // first means the settings page can say so on the next visit even when the failure never
+      // reaches the browser — which is what happened in production, where the sheet was never shown
+      // at all and the marker was therefore never set.
+      RecoveryCodeAcknowledgement.markUnacknowledged(userId, true);
       codeSet = recoveryCodeService.generate(userId, Instant.now());
     } catch (DataAccessException e) {
       // The factor is already committed at this point, so this failure costs the user a sheet, not
@@ -341,9 +349,9 @@ public class TwoFactorEnrolmentMain extends Main implements BeforeEnterObserver 
     // here. The registration path is the one where it is not, and it passes FIRST_FACTOR.
     RecoveryCodesDialog sheet = new RecoveryCodesDialog(codeSet, chosenEmail,
         RecoveryCodesDialog.Reason.FIRST_FACTOR);
-    // Recorded before the sheet opens and cleared only by the acknowledgement, so a refresh loses the
-    // sheet loudly rather than silently (MFA-91). Same marker the settings page reads.
-    RecoveryCodeAcknowledgement.markUnacknowledged(userId, true);
+    // Cleared only by the acknowledgement, so a refresh loses the sheet loudly rather than silently
+    // (MFA-91). The marker itself was set before the codes were written; same one the settings page
+    // reads.
     sheet.addCodesSavedListener(event -> {
       RecoveryCodeAcknowledgement.markUnacknowledged(userId, false);
       UI.getCurrent().navigate(TwoFactorAuthenticationMain.class);
