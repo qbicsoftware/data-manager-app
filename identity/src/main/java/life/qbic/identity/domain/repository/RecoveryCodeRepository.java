@@ -20,6 +20,24 @@ import life.qbic.identity.domain.model.mfa.RecoveryCode;
 public interface RecoveryCodeRepository {
 
   /**
+   * Serialises regeneration for one account by locking the account's {@code users} row.
+   *
+   * <p>The recovery-code table cannot serialise itself. Retire-then-insert is an UPDATE across an
+   * index range followed by an INSERT into that same range; under REPEATABLE READ two concurrent
+   * transactions each see only rows committed before their own snapshot, so each retires what it can
+   * see and each inserts its own codes. The result is the production failure: a deadlock on the
+   * INSERT, and — when it does not deadlock — two live sets at once, breaking "generating a new set
+   * retires the previous one". Locking the account row first makes regeneration behave as if it were
+   * sequential per account.</p>
+   *
+   * <p>Must be called inside the generating transaction and <b>before</b> touching the recovery-code
+   * table.</p>
+   *
+   * @param userId the account to lock
+   */
+  void lockAccount(String userId);
+
+  /**
    * Stores a freshly generated set.
    *
    * <p>Callers must retire the previous set in the same transaction

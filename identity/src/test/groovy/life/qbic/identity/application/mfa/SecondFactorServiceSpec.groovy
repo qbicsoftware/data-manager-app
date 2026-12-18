@@ -293,6 +293,11 @@ class SecondFactorServiceSpec extends Specification {
         final List<String> invalidatedFor = []
 
         @Override
+        void lockAccount(String userId) {
+            throw new UnsupportedOperationException("not used by this spec")
+        }
+
+        @Override
         int invalidateAllFor(String userId, Instant now) {
             invalidatedFor << userId
             return 10

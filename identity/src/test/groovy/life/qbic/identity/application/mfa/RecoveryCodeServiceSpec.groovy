@@ -88,6 +88,16 @@ class RecoveryCodeServiceSpec extends Specification {
         repository.codes.find { it.codeHash() == encoder.hash(first.codes()[1]) }.usedAt() == null
     }
 
+    def "generation locks the account before it retires and inserts codes"() {
+        when:
+        service.generate(USER, NOW)
+
+        then: "the account row lock serialises regeneration per account, ahead of the table writes"
+        repository.events.first() == "lock:$USER"
+        repository.events.indexOf("lock:$USER") < repository.events.indexOf("invalidate:$USER")
+        repository.events.indexOf("invalidate:$USER") < repository.events.indexOf("save")
+    }
+
     // ---------------------------------------------------------------- redemption
 
     def "an unknown code is refused without saying why"() {
@@ -236,9 +246,16 @@ class RecoveryCodeServiceSpec extends Specification {
     static class FakeRepository implements RecoveryCodeRepository {
 
         final List<RecoveryCode> codes = []
+        final List<String> events = []
+
+        @Override
+        void lockAccount(String userId) {
+            events << "lock:$userId"
+        }
 
         @Override
         List<RecoveryCode> saveAll(List<RecoveryCode> toStore) {
+            events << "save"
             // RecoveryCode.issue() has no id; emulate the surrogate key for the fake.
             toStore.each { codes << it }
             return toStore
@@ -256,6 +273,7 @@ class RecoveryCodeServiceSpec extends Specification {
 
         @Override
         int invalidateAllFor(String userId, Instant now) {
+            events << "invalidate:$userId"
             int retired = 0
             codes.findAll { it.userId() == userId && it.isUsable() }.each {
                 if (it.invalidate(now)) retired++

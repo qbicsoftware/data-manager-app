@@ -217,6 +217,10 @@ class EnrolmentChosenNameSpec extends Specification {
     long usable = 0
 
     @Override
+    void lockAccount(String userId) {
+    }
+
+    @Override
     List<life.qbic.identity.domain.model.mfa.RecoveryCode> saveAll(
         List<life.qbic.identity.domain.model.mfa.RecoveryCode> codes) {
       return codes
