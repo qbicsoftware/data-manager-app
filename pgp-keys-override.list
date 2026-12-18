@@ -90,6 +90,9 @@ com.squareup.okio:*:* = 0x1D217F8475EEE9F19AB8DD6B793FD5751A0F0780
 
 # Vaadin
 com.vaadin.external.atmosphere:*:* = 0xED4D232CC28A17F20CD25CA1C63D0B42CDFB97DA
+# Vaadin 25.4.0 uses atmosphere-runtime 3.0.5.slf4jvaadin2, which is signed by
+# the older Vaadin key (same key as gentyref below).
+com.vaadin.external.atmosphere:*:3.0.5.slf4jvaadin2 = 0xCC57399D74CD7E4768ED6FA4CA62973FBF0451C0
 com.vaadin.external.gwt:*:* = 0xED4D232CC28A17F20CD25CA1C63D0B42CDFB97DA
 com.vaadin.external:gentyref:jar:1.2.0.vaadin1 = 0xCC57399D74CD7E4768ED6FA4CA62973FBF0451C0
 com.vaadin.external:gentyref:pom:1.2.0.vaadin1 = 0xCC57399D74CD7E4768ED6FA4CA62973FBF0451C0
