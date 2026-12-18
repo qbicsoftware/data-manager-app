@@ -1,6 +1,6 @@
 # Migration: Next release
 
-**Current pom version:** 1.21.1
+**Current pom version:** 1.21.2
 **Target release version:** TBD *(renamed to `released/v<version>.md` at release cut)*
 **Status:** under development
 
@@ -12,20 +12,21 @@
 
 For the migration documentation structure, see [`README.md`](README.md).
 
-> **Carried over from v1.21.1 — not yet satisfied.** These were explicitly deferred by
-> [`released/v1.21.1.md`](released/v1.21.1.md) and nothing here changes them. Do not treat their
+> **Carried over from v1.21.2 — not yet satisfied.** These were explicitly deferred by
+> [`released/v1.21.2.md`](released/v1.21.2.md) and nothing here changes them. Do not treat their
 > absence as a gap in the next release until the owning issue says otherwise.
 >
 > - **#1691** — per-origin throttling is implemented and ships **off**. What remains is the
 >   deployment half, which is not in this repository: HAProxy must *replace* `X-Forwarded-For`,
 >   and `server.forward-headers-strategy=native` plus
 >   `qbic.auth-throttle.login.origin.enabled=true` must be set. See
->   [`released/v1.21.1.md`](released/v1.21.1.md) and
+>   [`released/v1.21.2.md`](released/v1.21.2.md) and
 >   [`docs/operations/installation-and-administration.md`](../operations/installation-and-administration.md)
 >   §1.7.
 > - **#1669** — retention/purge for `user_verification_token` and `auth_attempt`. Both tables grow
 >   without bound until it lands. The `mfa_audit_event` table introduced in v1.21.0 is also
->   append-only and has no sweeper; its retention is an operator decision recorded in that guide.
+>   append-only and has no sweeper; its retention is an operator decision recorded in the v1.21.0
+>   guide.
 
 ---
 
@@ -36,7 +37,7 @@ For the migration documentation structure, see [`README.md`](README.md).
 
 | # | Script | Description | Risk |
 |---|---|---|---|
-| — | *(no schema changes yet)* | No migrations recorded for the upcoming release; v1.21.1 added no tables, columns, indexes or views (see [`released/v1.21.1.md`](released/v1.21.1.md)). | — |
+| — | *(no schema changes yet)* | No migrations recorded for the upcoming release; v1.21.2 added no tables, columns, indexes or views (see [`released/v1.21.2.md`](released/v1.21.2.md)). | — |
 
 Each row links to its incremental script. The sections below expand each entry
 with apply / verify / rollback detail.
