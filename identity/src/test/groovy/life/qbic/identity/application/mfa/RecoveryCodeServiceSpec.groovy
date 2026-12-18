@@ -89,6 +89,28 @@ class RecoveryCodeServiceSpec extends Specification {
         broken.attempts == 1
     }
 
+    def "an interrupted retry stops instead of spinning against the lock"() {
+        given:
+        def locked = new LockLosingIssuance(repository, encoder, audit)
+        locked.failures = Integer.MAX_VALUE
+        def retrying = new RecoveryCodeService(repository, encoder, throttle, audit, locked)
+
+        when: "the thread is already interrupted when the first attempt loses the lock"
+        Thread.currentThread().interrupt()
+        Throwable failure = null
+        try {
+            retrying.generate(USER, NOW)
+        } catch (CannotAcquireLockException e) {
+            failure = e
+        } finally {
+            Thread.interrupted()
+        }
+
+        then: "one attempt, no sleeping, no second try"
+        failure != null
+        locked.attempts == 1
+    }
+
     def "the issuing transaction runs at READ COMMITTED"() {
         expect: "gap locks on the userId index are what two different accounts collide on, so the isolation level is part of the fix, not a detail"
         def issue = RecoveryCodeIssuance.getMethod("issue", String, Instant)

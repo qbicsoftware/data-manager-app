@@ -265,6 +265,17 @@ class MfaPersistenceSpec extends Specification {
         }
     }
 
+    def "enrolment serialises on the users row, so the adapter can take that lock"() {
+        // The lock is InnoDB's, so what is worth pinning here is that the statement the adapter issues
+        // is valid against the real schema: SELECT ... FOR UPDATE on users, inside a transaction.
+        // A broken statement here would surface as a 500 on enrolment, not as a deadlock.
+        when: "the adapter is asked to serialise enrolment for one account"
+        inTransaction { em -> factors(em).lockAccount(USER) }
+
+        then:
+        noExceptionThrown()
+    }
+
     private static SecondFactorRepository factors(EntityManager em) {
         new JpaSecondFactorRepository(em)
     }
