@@ -68,6 +68,15 @@ public class RecoveryCodeService {
     requireNonNull(userId, "userId must not be null");
     requireNonNull(now, "now must not be null");
 
+    // Serialise per account BEFORE touching the recovery-code table.
+    //
+    // Without this, retire-then-insert is unsafe under concurrency: the UPDATE only sees rows
+    // committed before this transaction's snapshot, so concurrent regenerations each retire a
+    // different subset and each insert their own set. On MariaDB/InnoDB this surfaced in production
+    // as "Deadlock found when trying to get lock" on the INSERT into user_recovery_code. Taking the
+    // account row lock first makes the sequence behave as if it were sequential.
+    recoveryCodeRepository.lockAccount(userId);
+
     List<String> rawCodes = RecoveryCodes.generate();
     int retired = recoveryCodeRepository.invalidateAllFor(userId, now);
     recoveryCodeRepository.saveAll(rawCodes.stream()

@@ -30,6 +30,16 @@ public class JpaRecoveryCodeRepository implements RecoveryCodeRepository {
   }
 
   @Override
+  public void lockAccount(String userId) {
+    // SELECT ... FOR UPDATE on the account row. Nothing is read from the result; the lock is the
+    // point. Regeneration is rare and per-account, so the contention cost is negligible, and it is
+    // bounded to one account rather than the whole recovery-code table.
+    entityManager.createNativeQuery("SELECT id FROM users WHERE id = :id FOR UPDATE")
+        .setParameter("id", userId)
+        .getResultList();
+  }
+
+  @Override
   public List<RecoveryCode> saveAll(List<RecoveryCode> codes) {
     codes.forEach(entityManager::persist);
     return codes;

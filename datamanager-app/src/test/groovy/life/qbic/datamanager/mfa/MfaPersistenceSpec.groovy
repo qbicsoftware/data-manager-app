@@ -99,6 +99,23 @@ class MfaPersistenceSpec extends Specification {
         if (ddlAuto() == "none") {
             createRealSchema()
         }
+        createUsersTable()
+    }
+
+    /**
+     * {@code users} is needed even on H2: {@code lockAccount} issues
+     * {@code SELECT id FROM users WHERE id = ? FOR UPDATE} as the per-account mutex, and the
+     * generated schema has no such table because {@code User} belongs to a different persistence
+     * unit. Production always has it; this is test scaffolding only.
+     */
+    private void createUsersTable() {
+        inTransaction { EntityManager em ->
+            em.createNativeQuery("""
+                CREATE TABLE IF NOT EXISTS users (
+                    id varchar(255) NOT NULL PRIMARY KEY
+                )
+                """).executeUpdate()
+        }
     }
 
     /**
@@ -187,6 +204,23 @@ class MfaPersistenceSpec extends Specification {
         // Every spec starts from empty tables: order between SPOCK features is not part of the
         // contract, and a leftover factor would silently turn "enrolment" assertions into "challenge".
         truncate()
+        ensureUser(USER)
+        ensureUser("u-2")
+    }
+
+    /** In production the FK guarantees the account exists; the generated H2 schema omits it. */
+    private void ensureUser(String userId) {
+        inTransaction { EntityManager em ->
+            def count = ((Number) em.createNativeQuery(
+                    "SELECT COUNT(*) FROM users WHERE id = :id")
+                    .setParameter("id", userId)
+                    .singleResult).intValue()
+            if (count == 0) {
+                em.createNativeQuery("INSERT INTO users (id) VALUES (:id)")
+                        .setParameter("id", userId)
+                        .executeUpdate()
+            }
+        }
     }
 
     // ---------------------------------------------------------------- helpers
