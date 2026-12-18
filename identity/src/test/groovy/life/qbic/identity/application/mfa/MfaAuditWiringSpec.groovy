@@ -41,7 +41,7 @@ class MfaAuditWiringSpec extends Specification {
     'SecondFactorService.java'         | 'removal'                         | 'Event.FACTOR_REMOVED'
     'SecondFactorVerificationService.java' | 'factor use'                  | 'Event.FACTOR_USED'
     'RecoveryCodeService.java'         | 'recovery use'                    | 'Event.RECOVERY_CODE_REDEEMED'
-    'RecoveryCodeService.java'         | 'recovery-set generation'         | 'Event.RECOVERY_CODES_GENERATED'
+    'RecoveryCodeIssuance.java'        | 'recovery-set generation'         | 'Event.RECOVERY_CODES_GENERATED'
     'MfaReenrolmentService.java'       | 're-enrolment link issuance'      | 'Event.REENROLMENT_LINK_ISSUED'
   }
 
@@ -66,6 +66,7 @@ class MfaAuditWiringSpec extends Specification {
         'SecondFactorService.java',
         'SecondFactorVerificationService.java',
         'RecoveryCodeService.java',
+        'RecoveryCodeIssuance.java',
         'MfaReenrolmentService.java'
     ].collect { codeOf(ROOT + it) }
 
