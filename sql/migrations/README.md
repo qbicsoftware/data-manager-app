@@ -68,6 +68,65 @@ Example: see [`create-associated-dataset.sql`](create-associated-dataset.sql).
 
 ---
 
+## Running DDL against a live database — mandatory procedure
+
+**Rule: no `ALTER` runs while an application instance is serving traffic.** Not one node drained —
+**all** of them. One database serves every instance, so taking a single node out of the load balancer
+protects nothing.
+
+### Why this is a rule and not advice
+
+On 2026-12-18 an incremental MFA migration was applied while one application node was still in the
+load balancer. It adds foreign keys with `REFERENCES users (id)`. Adding a foreign key takes a
+**metadata lock on `users`**, the busiest table in the schema and a read on the path of every
+authenticated request. Metadata locks are governed by `lock_wait_timeout` (default: one year), **not**
+by `innodb_lock_wait_timeout`, and InnoDB queues every later statement on that table behind a waiting
+`ALTER`. The result:
+
+- requests touching `users` waited indefinitely — no error, no log line, because nothing failed;
+- each waiting request held its Vaadin session lock and a Hikari connection, so the queue grew;
+- HAProxy waited its full `timeout server` (200 s) and returned 504 — nine times over 22 minutes;
+- anonymous pages that never touch `users` kept rendering, which is what made it look like a partial
+  outage rather than a database lock.
+
+Nothing in the application was wrong. The migration was simply run at the wrong moment.
+
+### The procedure
+
+1. **Pre-flight — nothing may be waiting for a lock, and nothing may hold an open transaction:**
+   ```sql
+   SELECT id, user, db, command, time, state, LEFT(info, 120)
+     FROM information_schema.processlist
+    WHERE command <> 'Sleep' OR state LIKE '%metadata lock%';
+   ```
+2. **Drain every application node, then stop the application.** Draining alone is not enough: a
+   stopped node has no open transaction, a drained one still does.
+   ```bash
+   echo "set server web-servers/<node> state maint" | socat stdio /var/lib/haproxy/stats
+   systemctl stop datamanager            # on every node that shares the database
+   ```
+3. **Apply the script.** Its first executable statement is `SET SESSION lock_wait_timeout = 10;`, so a
+   blocked `ALTER` fails in ten seconds with a visible error instead of freezing the schema.
+4. **If a statement is stuck, kill the connection, not the statement.** `KILL <id>` ends the metadata
+   lock request; Ctrl-C in a client that keeps the session open leaves it queued and everything
+   behind it stays blocked.
+5. **Verify** (constraints, indexes, `CREATE_TIME` of the rebuilt tables), then start the application
+   and put the nodes back one at a time.
+
+### Required first statement
+
+Every script in this directory opens, after the comment header, with:
+
+```sql
+SET SESSION lock_wait_timeout = 10;
+```
+
+It changes nothing about the DDL — it changes what happens when the DDL has to wait: ten seconds and
+an error the operator can react to, instead of a queue that grows until the next step-down timeout
+hits and users see a frozen window.
+
+---
+
 ## Idempotency requirement
 
 All scripts **must** be idempotent — safe to run multiple times against the
@@ -80,6 +139,7 @@ same target datasource without changing the outcome or producing errors:
 | `DROP TABLE`   | `DROP TABLE IF EXISTS ...` |
 | `CREATE INDEX` | Wrap in a conditional `IF NOT EXISTS` check, or a stored-procedure guard |
 | `CREATE VIEW`  | `CREATE OR REPLACE VIEW ...` |
+| `ADD FOREIGN KEY` | Guard on `information_schema.table_constraints`, and only under the stop-the-world procedure above |
 
 If a change cannot be made idempotent (rare), document that explicitly in the
 header and in the matching operator-facing guide.

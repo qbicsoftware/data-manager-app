@@ -101,6 +101,11 @@ class RecordingFactors implements SecondFactorRepository {
   final List<SecondFactor> saved = []
 
   @Override
+  void lockAccount(String userId) {
+    // No locking in a fake: the production adapter takes the users row lock.
+  }
+
+  @Override
   SecondFactor save(SecondFactor factor) {
     saved << factor
     return factor

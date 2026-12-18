@@ -1,6 +1,7 @@
 package life.qbic.datamanager.views.account;
 
 import static java.util.Objects.requireNonNull;
+import static life.qbic.logging.service.LoggerFactory.logger;
 
 import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.UI;
@@ -34,12 +35,15 @@ import life.qbic.identity.application.mfa.EnrolmentExpiredException;
 import life.qbic.identity.application.mfa.InvalidTotpCodeException;
 import life.qbic.identity.application.mfa.PendingTotpEnrolment;
 import life.qbic.identity.application.mfa.RecoveryCodeService;
+import life.qbic.identity.application.mfa.RecoveryCodeSet;
 import life.qbic.identity.application.mfa.SecondFactorSecretUnavailableException;
 import life.qbic.identity.application.mfa.SecondFactorService;
 import life.qbic.identity.application.mfa.TotpEnrolmentService;
 import life.qbic.identity.domain.model.mfa.SecondFactor;
 import life.qbic.identity.domain.model.mfa.Totp;
+import life.qbic.logging.api.Logger;
 import life.qbic.projectmanagement.application.AuthenticationToUserIdTranslationService;
+import org.springframework.dao.DataAccessException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
@@ -89,6 +93,8 @@ public class TwoFactorEnrolmentMain extends Main implements BeforeEnterObserver 
 
   @Serial
   private static final long serialVersionUID = 1L;
+
+  private static final Logger log = logger(TwoFactorEnrolmentMain.class);
 
   /** Route segment, so callers navigate by constant rather than by literal. */
   public static final String PATH = "settings/two-factor/enrol";
@@ -306,22 +312,46 @@ public class TwoFactorEnrolmentMain extends Main implements BeforeEnterObserver 
     // codes a redundancy-minded user printed when they added their second app. That is a regression
     // this page introduced — the dialog-based flow had the guard and the conversion dropped it.
     String userId = pending.userId();
-    long unusedCodes = recoveryCodeService.remaining(userId);
-    if (!TwoFactorSettingsCopy.recoverySheetNeededOnEnrolment(unusedCodes)) {
-      showEnrolledWithoutNewCodes(accountEmail, unusedCodes > 0);
+    RecoveryCodeSet codeSet;
+    try {
+      long unusedCodes = recoveryCodeService.remaining(userId);
+      if (!TwoFactorSettingsCopy.recoverySheetNeededOnEnrolment(unusedCodes)) {
+        showEnrolledWithoutNewCodes(accountEmail, unusedCodes > 0);
+        return;
+      }
+      // Marked BEFORE the codes are written, not before the sheet opens.
+      //
+      // MFA-91's marker says "a sheet existed and was never saved", and a generation that fails has
+      // exactly the same consequence: the account ends up with a factor and no codes. Recording it
+      // first means the settings page can say so on the next visit even when the failure never
+      // reaches the browser — which is what happened in production, where the sheet was never shown
+      // at all and the marker was therefore never set.
+      RecoveryCodeAcknowledgement.markUnacknowledged(userId, true);
+      codeSet = recoveryCodeService.generate(userId, Instant.now());
+    } catch (DataAccessException e) {
+      // The factor is already committed at this point, so this failure costs the user a sheet, not
+      // their enrolment. Say exactly that.
+      //
+      // Catching it here is not defensive decoration: this code runs on the Vaadin request thread,
+      // and a persistence failure that escapes the click listener is reported by the global error
+      // handler *after* the response has been committed — the notification then cannot be delivered
+      // ("Cannot call sendError() after the response has been committed" in the log), and the user
+      // watches a spinner while the server believes it has reported the problem.
+      log.error("Recovery codes could not be generated for user %s after second-factor enrolment: %s"
+          .formatted(userId, e.getClass().getSimpleName()));
+      showError("Your authenticator app is set up, but the recovery codes could not be generated. "
+          + "Open the two-factor settings page and generate them there.");
       return;
     }
-
-    var codeSet = recoveryCodeService.generate(userId, Instant.now());
     String chosenEmail = accountEmail;
     // ENROLMENT_SAVED, not FIRST_FACTOR: on this path the factor was committed before the sheet opens
     // (the settings flow has a session to report a lost sheet into), so "your app is set up" is true
     // here. The registration path is the one where it is not, and it passes FIRST_FACTOR.
     RecoveryCodesDialog sheet = new RecoveryCodesDialog(codeSet, chosenEmail,
         RecoveryCodesDialog.Reason.FIRST_FACTOR);
-    // Recorded before the sheet opens and cleared only by the acknowledgement, so a refresh loses the
-    // sheet loudly rather than silently (MFA-91). Same marker the settings page reads.
-    RecoveryCodeAcknowledgement.markUnacknowledged(userId, true);
+    // Cleared only by the acknowledgement, so a refresh loses the sheet loudly rather than silently
+    // (MFA-91). The marker itself was set before the codes were written; same one the settings page
+    // reads.
     sheet.addCodesSavedListener(event -> {
       RecoveryCodeAcknowledgement.markUnacknowledged(userId, false);
       UI.getCurrent().navigate(TwoFactorAuthenticationMain.class);

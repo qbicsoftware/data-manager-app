@@ -59,8 +59,10 @@ class EnrolmentChosenNameSpec extends Specification {
     enrolmentService = new TotpEnrolmentService(factors, protector, new life.qbic.identity.application.mfa.MfaAuditTrail(Mock(life.qbic.identity.domain.repository.MfaAuditRepository)))
     secondFactorService = new SecondFactorService(factors, recoveryCodes,
         new MfaPolicy("OPTIONAL", WINDOW, ""), new life.qbic.identity.application.mfa.MfaAuditTrail(Mock(life.qbic.identity.domain.repository.MfaAuditRepository)))
+    def recoveryTrail = new life.qbic.identity.application.mfa.MfaAuditTrail(Mock(life.qbic.identity.domain.repository.MfaAuditRepository))
     def recoveryCodeService = new life.qbic.identity.application.mfa.RecoveryCodeService(
-        recoveryCodes, encoder, throttle, new life.qbic.identity.application.mfa.MfaAuditTrail(Mock(life.qbic.identity.domain.repository.MfaAuditRepository)))
+        recoveryCodes, encoder, throttle, recoveryTrail,
+        new life.qbic.identity.application.mfa.RecoveryCodeIssuance(recoveryCodes, encoder, recoveryTrail))
 
     def userInformation = Stub(life.qbic.identity.api.UserInformationService) {
       findById(USER_ID) >> Optional.of(new life.qbic.identity.api.UserInfo(
@@ -170,6 +172,11 @@ class EnrolmentChosenNameSpec extends Specification {
   static class FakeFactors implements SecondFactorRepository {
     final List<SecondFactor> stored = []
     private long nextId = 42L
+
+    @Override
+    void lockAccount(String userId) {
+      // No locking in a fake: the production adapter takes the users row lock.
+    }
 
     @Override
     SecondFactor save(SecondFactor factor) {
