@@ -29,6 +29,16 @@ public class JpaSecondFactorRepository implements SecondFactorRepository {
   }
 
   @Override
+  public void lockAccount(String userId) {
+    // SELECT ... FOR UPDATE on the account row. Nothing is read from the result; the lock is the
+    // point. Enrolment is rare and per-account, so the contention cost is negligible, and it is
+    // bounded to one account rather than the whole factor table.
+    entityManager.createNativeQuery("SELECT id FROM users WHERE id = :id FOR UPDATE")
+        .setParameter("id", userId)
+        .getResultList();
+  }
+
+  @Override
   public SecondFactor save(SecondFactor factor) {
     if (factor.id() == null) {
       entityManager.persist(factor);

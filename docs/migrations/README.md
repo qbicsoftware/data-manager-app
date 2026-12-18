@@ -36,6 +36,19 @@ and rollback detail. Tier-3 files explain the structure.
 
 ---
 
+## Before you run anything: DDL needs the application stopped
+
+A schema change is not a background task. Every `ALTER` here can take a metadata lock on a table the
+running application reads on its request path, and metadata locks ignore `innodb_lock_wait_timeout` —
+requests then wait silently for as long as the lock is requested. Draining one application node is not
+enough: one database serves all of them.
+
+The procedure, the guardrail statement every script must carry
+(`SET SESSION lock_wait_timeout = 10;`), and the 2026-12-18 incident that produced the rule are in
+[`sql/migrations/README.md` § Running DDL against a live database](../../sql/migrations/README.md#running-ddl-against-a-live-database--mandatory-procedure).
+
+---
+
 ## I'm an operator deploying a release
 
 Open the migration guide that corresponds to the version you're deploying to:

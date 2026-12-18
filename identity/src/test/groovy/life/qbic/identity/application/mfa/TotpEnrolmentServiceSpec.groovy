@@ -189,6 +189,40 @@ class TotpEnrolmentServiceSpec extends Specification {
         repository.saved.isEmpty()
     }
 
+    // ---------------------------------------------------------------- duplicate confirmation
+
+    def "confirming the same enrolment twice creates one factor, not two"() {
+        given: "two sessions open the enrolment page and both confirm"
+        def pending = service.begin(USER, "iPhone", "ada@example.org", NOW)
+        def code = Totp.code(protector.plainSeedOf(pending.protectedSeed()), NOW)
+
+        when:
+        def first = service.confirm(pending, code, NOW)
+        def second = service.confirm(pending, code, NOW)
+
+        then: "the production symptom was factor ids 1 and 2 for one account, created in the same millisecond"
+        repository.saved.size() == 1
+        second.is(first)
+
+        and: "the account lock is what makes the second confirmation see the first one's row"
+        repository.locks == [USER, USER]
+    }
+
+    def "an older factor is never mistaken for the one this enrolment produced"() {
+        given: "the account already has an authenticator app from months ago"
+        def earlier = NOW.minus(Duration.ofDays(30))
+        def olderSecret = ProtectedSecret.ofBase64(protector.protect("A" * 32 as char[]))
+        repository.saved << SecondFactor.enrolTotp(USER, olderSecret, "old phone", earlier)
+        def pending = service.begin(USER, "new phone", "ada@example.org", NOW)
+        def code = Totp.code(protector.plainSeedOf(pending.protectedSeed()), NOW)
+
+        when: "the user adds a second app, which is a legitimate thing to do"
+        service.confirm(pending, code, NOW)
+
+        then:
+        repository.saved.size() == 2
+    }
+
     // ---------------------------------------------------------------- fakes
 
     /**
@@ -232,6 +266,12 @@ class TotpEnrolmentServiceSpec extends Specification {
     static class FakeRepository implements SecondFactorRepository {
 
         final List<SecondFactor> saved = []
+        final List<String> locks = []
+
+        @Override
+        void lockAccount(String userId) {
+            locks << userId
+        }
 
         @Override
         SecondFactor save(SecondFactor factor) {

@@ -6,10 +6,12 @@ import static life.qbic.logging.service.LoggerFactory.logger;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Optional;
 import life.qbic.identity.domain.model.mfa.OtpauthUri;
 import life.qbic.identity.domain.model.mfa.MfaAuditEvent;
 import life.qbic.identity.domain.model.mfa.ProtectedSecret;
 import life.qbic.identity.domain.model.mfa.SecondFactor;
+import life.qbic.identity.domain.model.mfa.SecondFactorType;
 import life.qbic.identity.domain.model.mfa.Totp;
 import life.qbic.identity.domain.repository.SecondFactorRepository;
 import life.qbic.logging.api.Logger;
@@ -128,6 +130,21 @@ public class TotpEnrolmentService {
       Arrays.fill(seed, '\0');
     }
 
+    // Serialise the check-then-insert for this account. Two sessions confirming the same pending
+    // enrolment produce two different pending seeds, so both pass verification and both would insert
+    // — which is how one account came to hold factor ids 1 and 2 in the same millisecond.
+    secondFactorRepository.lockAccount(pending.userId());
+    Optional<SecondFactor> alreadyEnrolled = enrolmentThisPendingProduced(pending);
+    if (alreadyEnrolled.isPresent()) {
+      // Returning the existing factor keeps the call idempotent for the caller, and the audit trail
+      // stays honest: no second FACTOR_ENROLLED row for a factor that was not created.
+      SecondFactor existing = alreadyEnrolled.get();
+      log.info("Second-factor enrolment for user %s was already completed by factor %s; "
+          .formatted(pending.userId(), existing.id())
+          + "returning it instead of creating a second factor");
+      return existing;
+    }
+
     SecondFactor factor = SecondFactor.enrolTotp(pending.userId(),
         ProtectedSecret.ofBase64(pending.protectedSeed()), pending.displayName(), now);
     SecondFactor saved = secondFactorRepository.save(factor);
@@ -137,5 +154,23 @@ public class TotpEnrolmentService {
     // that failed to save — an audit trail that leads the data is worse than none.
     auditTrail.succeeded(pending.userId(), MfaAuditEvent.Event.FACTOR_ENROLLED, saved.id(), null, now);
     return saved;
+  }
+
+  /**
+   * Finds the TOTP factor this pending enrolment already produced, if any.
+   *
+   * <p>The predicate is {@code createdAt >= pending.createdAt()} rather than "the account has a
+   * factor": adding a <em>second</em> authenticator app is a legitimate thing to do, so an older
+   * factor must never be mistaken for this enrolment's result. Only a factor that appeared after this
+   * enrolment started can be the one this confirmation would have created.</p>
+   *
+   * @param pending the enrolment being confirmed
+   * @return the factor already created for it, or empty when this is the first confirmation
+   */
+  private Optional<SecondFactor> enrolmentThisPendingProduced(PendingTotpEnrolment pending) {
+    return secondFactorRepository.findActiveByUserId(pending.userId()).stream()
+        .filter(factor -> factor.type() == SecondFactorType.TOTP)
+        .filter(factor -> !factor.createdAt().isBefore(pending.createdAt()))
+        .findFirst();
   }
 }

@@ -8,6 +8,7 @@ import life.qbic.identity.domain.model.mfa.MfaGrace
 import life.qbic.identity.domain.model.mfa.MfaPolicyMode
 import life.qbic.identity.domain.model.mfa.ProtectedSecret
 import life.qbic.identity.domain.model.mfa.RecoveryCode
+import life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder
 import life.qbic.identity.domain.model.mfa.SecondFactor
 import life.qbic.identity.domain.repository.MfaAuditRepository
 import life.qbic.identity.domain.repository.MfaGraceRepository
@@ -224,6 +225,19 @@ class MfaPersistenceSpec extends Specification {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * The service with its issuer wired the way Spring wires it: a separate bean, so every attempt
+     * opens its own transaction. Tests never see a proxy here, which is why the spec asserts the
+     * annotation rather than a rollback.
+     */
+    private static life.qbic.identity.application.mfa.RecoveryCodeService recoveryCodeService(
+            RecoveryCodeRepository repository, RecoveryCodeEncoder encoder,
+            AuthAttemptThrottle throttle, MfaAuditTrail audit) {
+        new life.qbic.identity.application.mfa.RecoveryCodeService(repository, encoder, throttle, audit,
+                new life.qbic.identity.application.mfa.RecoveryCodeIssuance(repository, encoder, audit))
+    }
+
 
     /** Runs one unit of work in its own transaction, the way the production services will. */
     private <T> T inTransaction(Closure<T> work) {
@@ -471,7 +485,7 @@ class MfaPersistenceSpec extends Specification {
 
         when: "a set is generated"
         def set = inTransaction { em ->
-            new life.qbic.identity.application.mfa.RecoveryCodeService(
+            recoveryCodeService(
                     recoveryCodes(em), encoder, throttle, trail(em)).generate(USER, NOW)
         }
 
@@ -481,13 +495,13 @@ class MfaPersistenceSpec extends Specification {
 
         and: "a printed code redeems by hash alone, without the account"
         inTransaction { em ->
-            new life.qbic.identity.application.mfa.RecoveryCodeService(recoveryCodes(em), encoder,
+            recoveryCodeService(recoveryCodes(em), encoder,
                     throttle, trail(em)).redeem(set.formattedCodes()[0].toLowerCase(), NOW.plusSeconds(60))
         }
 
         and: "and never again"
         !inTransaction { em ->
-            new life.qbic.identity.application.mfa.RecoveryCodeService(recoveryCodes(em), encoder,
+            recoveryCodeService(recoveryCodes(em), encoder,
                     throttle, trail(em)).redeem(set.codes()[0], NOW.plusSeconds(120))
         }
 
@@ -501,7 +515,7 @@ class MfaPersistenceSpec extends Specification {
         def encoder = new life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder(
                 "p".repeat(life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder.MIN_PEPPER_LENGTH))
         def set = inTransaction { em ->
-            new life.qbic.identity.application.mfa.RecoveryCodeService(
+            recoveryCodeService(
                     recoveryCodes(em), encoder, permissiveSecondFactorThrottle(), trail(em))
                     .generate("u-2", NOW)
         }
@@ -653,7 +667,7 @@ class MfaPersistenceSpec extends Specification {
         def encoder = new life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder(
                 "p".repeat(life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder.MIN_PEPPER_LENGTH))
         def set = inTransaction { em ->
-            new life.qbic.identity.application.mfa.RecoveryCodeService(
+            recoveryCodeService(
                     recoveryCodes(em), encoder, permissiveSecondFactorThrottle(), trail(em))
                     .generate("u-2", NOW)
         }
@@ -669,7 +683,7 @@ class MfaPersistenceSpec extends Specification {
 
         when: "one of those codes is redeemed"
         inTransaction { em ->
-            new life.qbic.identity.application.mfa.RecoveryCodeService(
+            recoveryCodeService(
                     recoveryCodes(em), encoder, permissiveSecondFactorThrottle(), trail(em))
                     .redeemFor("u-2", set.codes()[0], NOW.plusSeconds(30))
         }
@@ -698,14 +712,14 @@ class MfaPersistenceSpec extends Specification {
         def encoder = new life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder(
                 "p".repeat(life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder.MIN_PEPPER_LENGTH))
         inTransaction { em ->
-            new life.qbic.identity.application.mfa.RecoveryCodeService(
+            recoveryCodeService(
                     recoveryCodes(em), encoder, permissiveSecondFactorThrottle(), trail(em))
                     .generate("u-2", NOW)
         }
 
         when: "a code nobody owns is presented"
         inTransaction { em ->
-            new life.qbic.identity.application.mfa.RecoveryCodeService(
+            recoveryCodeService(
                     recoveryCodes(em), encoder, permissiveSecondFactorThrottle(), trail(em))
                     .redeemFor("u-2", "AAAA-BBBB-CCCC", NOW.plusSeconds(30))
         }

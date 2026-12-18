@@ -3,17 +3,16 @@ package life.qbic.identity.application.mfa;
 import static java.util.Objects.requireNonNull;
 import static life.qbic.logging.service.LoggerFactory.logger;
 
-import java.time.Instant;
-import java.util.List;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.ThreadLocalRandom;
 import life.qbic.identity.application.throttle.AuthAttemptThrottle;
 import life.qbic.identity.domain.model.mfa.MfaAuditEvent;
-import life.qbic.identity.domain.model.mfa.RecoveryCode;
 import life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder;
-import life.qbic.identity.domain.model.mfa.RecoveryCodes;
 import life.qbic.identity.domain.repository.RecoveryCodeRepository;
 import life.qbic.logging.api.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,8 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p><b>Regeneration retires the previous set in the same transaction.</b> Generating a new set and
  * invalidating the old one in two units of work would leave a window where both sets work, or a crash
- * where neither does; the repository operations are therefore called inside one
- * {@code @Transactional} boundary.</p>
+ * where neither does; the writes therefore live in {@link RecoveryCodeIssuance}, one transaction per
+ * attempt, and this class only decides how many attempts to make.</p>
  *
  * <p><b>Redemption never says why it failed.</b> Unknown code, already used, retired set: all report
  * the same "not accepted" (AUTH-NFR-03), because the alternatives distinguish "this code existed" from
@@ -39,55 +38,87 @@ public class RecoveryCodeService {
 
   private static final Logger log = logger(RecoveryCodeService.class);
 
+  /**
+   * How often a generation is attempted before the failure is reported to the caller.
+   *
+   * <p>Three attempts, not more: a deadlock is a transient collision between two short transactions,
+   * so it clears as soon as one of them commits. The user is waiting on the UI thread for this, and a
+   * fourth or fifth attempt only lengthens the moment during which the page looks frozen.</p>
+   */
+  static final int MAX_GENERATION_ATTEMPTS = 3;
+
   private final RecoveryCodeRepository recoveryCodeRepository;
   private final RecoveryCodeEncoder recoveryCodeEncoder;
   private final AuthAttemptThrottle throttle;
   private final MfaAuditTrail auditTrail;
+  private final RecoveryCodeIssuance issuance;
 
   @Autowired
   public RecoveryCodeService(RecoveryCodeRepository recoveryCodeRepository,
       RecoveryCodeEncoder recoveryCodeEncoder, AuthAttemptThrottle throttle,
-      MfaAuditTrail auditTrail) {
+      MfaAuditTrail auditTrail, RecoveryCodeIssuance issuance) {
     this.recoveryCodeRepository = requireNonNull(recoveryCodeRepository,
         "recoveryCodeRepository must not be null");
     this.recoveryCodeEncoder = requireNonNull(recoveryCodeEncoder,
         "recoveryCodeEncoder must not be null");
     this.throttle = requireNonNull(throttle, "throttle must not be null");
     this.auditTrail = requireNonNull(auditTrail, "auditTrail must not be null");
+    this.issuance = requireNonNull(issuance, "issuance must not be null");
   }
 
   /**
    * Generates a fresh set and retires every unused code of the previous one.
    *
+   * <p><b>A deadlock is retried, and the retry has to be here, not inside the transaction.</b> The
+   * transaction lives in {@link RecoveryCodeIssuance}, so each attempt starts a new one; retrying
+   * after a {@code PessimisticLockingFailureException} in the same transaction would re-run the
+   * statement against a session that is already marked rollback-only. Only lock-acquisition failures
+   * are retried — a duplicate key or a closed connection is not a collision and must be reported.</p>
+   *
+   * <p>Read {@link RecoveryCodeIssuance} for why that transaction is READ COMMITTED and why the
+   * account lock is still needed on top of it.</p>
+   *
    * @param userId the account
    * @param now    the generation instant
    * @return the plaintext codes, to be shown exactly once
    */
-  @Transactional
   public RecoveryCodeSet generate(String userId, Instant now) {
     requireNonNull(userId, "userId must not be null");
     requireNonNull(now, "now must not be null");
 
-    // Serialise per account BEFORE touching the recovery-code table.
-    //
-    // Without this, retire-then-insert is unsafe under concurrency: the UPDATE only sees rows
-    // committed before this transaction's snapshot, so concurrent regenerations each retire a
-    // different subset and each insert their own set. On MariaDB/InnoDB this surfaced in production
-    // as "Deadlock found when trying to get lock" on the INSERT into user_recovery_code. Taking the
-    // account row lock first makes the sequence behave as if it were sequential.
-    recoveryCodeRepository.lockAccount(userId);
+    PessimisticLockingFailureException lastFailure = null;
+    for (int attempt = 1; attempt <= MAX_GENERATION_ATTEMPTS; attempt++) {
+      try {
+        return issuance.issue(userId, now);
+      } catch (PessimisticLockingFailureException e) {
+        lastFailure = e;
+        // No codes in the message: this is a lock report, not a recovery-code report.
+        log.warn("Recovery-code generation for user %s lost a lock (attempt %d of %d): %s"
+            .formatted(userId, attempt, MAX_GENERATION_ATTEMPTS, e.getClass().getSimpleName()));
+        if (attempt == MAX_GENERATION_ATTEMPTS || !backOff(attempt)) {
+          break;
+        }
+      }
+    }
+    throw lastFailure;
+  }
 
-    List<String> rawCodes = RecoveryCodes.generate();
-    int retired = recoveryCodeRepository.invalidateAllFor(userId, now);
-    recoveryCodeRepository.saveAll(rawCodes.stream()
-        .map(code -> RecoveryCode.issue(userId, recoveryCodeEncoder.hash(code), now))
-        .toList());
-
-    // Counts only: the codes themselves must never reach a log appender.
-    auditTrail.succeeded(userId, MfaAuditEvent.Event.RECOVERY_CODES_GENERATED, null, null, now);
-    log.info("Generated %d recovery codes for user %s (%d previous codes retired)"
-        .formatted(rawCodes.size(), userId, retired));
-    return new RecoveryCodeSet(userId, rawCodes, now);
+  /**
+   * Waits a short, growing, jittered moment before the next attempt.
+   *
+   * <p>Jitter on purpose: the two transactions that collided are leaving the database at
+   * approximately the same time, and identical back-off periods would line them up again.</p>
+   *
+   * @return {@code false} if the thread was interrupted, in which case retrying must stop
+   */
+  private boolean backOff(int attempt) {
+    try {
+      Thread.sleep(ThreadLocalRandom.current().nextLong(5L, 25L) * attempt);
+      return true;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
   }
 
   /**

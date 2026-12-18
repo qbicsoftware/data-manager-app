@@ -6,6 +6,9 @@ import life.qbic.identity.domain.model.mfa.RecoveryCodeEncoder
 import life.qbic.identity.domain.model.mfa.RecoveryCodes
 import life.qbic.identity.domain.repository.AuthAttemptCounter
 import life.qbic.identity.domain.repository.RecoveryCodeRepository
+import org.springframework.dao.CannotAcquireLockException
+import org.springframework.transaction.annotation.Isolation
+import org.springframework.transaction.annotation.Transactional
 import spock.lang.Specification
 
 import java.time.Duration
@@ -24,17 +27,74 @@ class RecoveryCodeServiceSpec extends Specification {
 
     FakeRepository repository
     RecoveryCodeEncoder encoder
+    MfaAuditTrail audit
+    AuthAttemptThrottle throttle
+    RecoveryCodeIssuance issuance
     RecoveryCodeService service
 
     def setup() {
         repository = new FakeRepository()
         encoder = new RecoveryCodeEncoder("p".repeat(RecoveryCodeEncoder.MIN_PEPPER_LENGTH))
+        audit = new MfaAuditTrail(new RecordingAuditRepository())
+        issuance = new RecoveryCodeIssuance(repository, encoder, audit)
         // Generous allowance: these cases are about generation and redemption semantics, and the
         // throttle has its own spec (RecoveryCodeThrottleSpec).
-        service = new RecoveryCodeService(repository, encoder, new AuthAttemptThrottle(
+        throttle = new AuthAttemptThrottle(
                 new PermissiveCounter(), 10, Duration.ofMinutes(15), Duration.ofMinutes(15),
                 5, Duration.ofMinutes(15), Duration.ofMinutes(15),
-                1000, Duration.ofMinutes(15), Duration.ofMinutes(15)), new life.qbic.identity.application.mfa.MfaAuditTrail(new life.qbic.identity.application.mfa.RecordingAuditRepository()))
+                1000, Duration.ofMinutes(15), Duration.ofMinutes(15))
+        service = new RecoveryCodeService(repository, encoder, throttle, audit, issuance)
+    }
+
+    // ---------------------------------------------------------------- deadlock handling
+
+    def "a deadlock while issuing is retried in a new transaction and then succeeds"() {
+        given: "the first attempt is the victim InnoDB picked"
+        def flaky = new LockLosingIssuance(repository, encoder, audit)
+        def retrying = new RecoveryCodeService(repository, encoder, throttle, audit, flaky)
+
+        when:
+        def set = retrying.generate(USER, NOW)
+
+        then: "the retry runs the whole unit of work again, not the single statement"
+        flaky.attempts == 2
+        set.codes().size() == RecoveryCodes.SET_SIZE
+    }
+
+    def "a deadlock that outlives every attempt is reported, not swallowed"() {
+        given:
+        def alwaysLocked = new LockLosingIssuance(repository, encoder, audit)
+        alwaysLocked.failures = Integer.MAX_VALUE
+        def retrying = new RecoveryCodeService(repository, encoder, throttle, audit, alwaysLocked)
+
+        when:
+        retrying.generate(USER, NOW)
+
+        then: "the caller can tell the user; the view catch is what turns this into a sentence"
+        thrown(CannotAcquireLockException)
+        alwaysLocked.attempts == RecoveryCodeService.MAX_GENERATION_ATTEMPTS
+    }
+
+    def "a failure that is not a lock collision is not retried"() {
+        given:
+        def broken = new FailingIssuance(repository, encoder, audit)
+        def notRetrying = new RecoveryCodeService(repository, encoder, throttle, audit, broken)
+
+        when:
+        notRetrying.generate(USER, NOW)
+
+        then:
+        def failure = thrown(IllegalStateException)
+        failure.message == "boom"
+        broken.attempts == 1
+    }
+
+    def "the issuing transaction runs at READ COMMITTED"() {
+        expect: "gap locks on the userId index are what two different accounts collide on, so the isolation level is part of the fix, not a detail"
+        def issue = RecoveryCodeIssuance.getMethod("issue", String, Instant)
+        def annotation = issue.getAnnotation(Transactional)
+        annotation != null
+        annotation.isolation() == Isolation.READ_COMMITTED
     }
 
     // ---------------------------------------------------------------- generation
@@ -187,11 +247,21 @@ class RecoveryCodeServiceSpec extends Specification {
         // Hibernate throws "No active transaction" — at runtime, on the login path, which is how this
         // was found. The fake repository in these specs cannot reproduce it, so assert the annotation.
         expect:
-        ["generate", "redeem", "redeemFor"].every { name ->
+        ["redeem", "redeemFor"].every { name ->
             def method = RecoveryCodeService.getMethods().find { it.name == name }
-            method != null && method.isAnnotationPresent(
-                    org.springframework.transaction.annotation.Transactional)
+            method != null && method.isAnnotationPresent(Transactional)
         }
+    }
+
+    def "generation is transactional too — in the issuer, so the retry can reopen it"() {
+        expect: "generate itself must not be @Transactional: a retried attempt needs a new transaction, and an inner call would join the rolled-back one"
+        def generate = RecoveryCodeService.getMethods().find { it.name == "generate" }
+        generate != null
+        !generate.isAnnotationPresent(Transactional)
+
+        and:
+        RecoveryCodeIssuance.getMethod("issue", String, Instant)
+                .isAnnotationPresent(Transactional)
     }
 
     // ---------------------------------------------------------------- plaintext hygiene
@@ -240,6 +310,44 @@ class RecoveryCodeServiceSpec extends Specification {
 
         @Override
         void clear(String scope, String key) {
+        }
+    }
+
+    /** Fails the first {@code failures} attempts the way InnoDB does: a lock-acquisition error. */
+    static class LockLosingIssuance extends RecoveryCodeIssuance {
+
+        int attempts = 0
+        int failures = 1
+
+        LockLosingIssuance(RecoveryCodeRepository repository, RecoveryCodeEncoder encoder,
+                           MfaAuditTrail audit) {
+            super(repository, encoder, audit)
+        }
+
+        @Override
+        RecoveryCodeSet issue(String userId, Instant now) {
+            attempts++
+            if (attempts <= failures) {
+                throw new CannotAcquireLockException("Deadlock found when trying to get lock")
+            }
+            super.issue(userId, now)
+        }
+    }
+
+    /** A failure that no retry can fix. */
+    static class FailingIssuance extends RecoveryCodeIssuance {
+
+        int attempts = 0
+
+        FailingIssuance(RecoveryCodeRepository repository, RecoveryCodeEncoder encoder,
+                        MfaAuditTrail audit) {
+            super(repository, encoder, audit)
+        }
+
+        @Override
+        RecoveryCodeSet issue(String userId, Instant now) {
+            attempts++
+            throw new IllegalStateException("boom")
         }
     }
 
